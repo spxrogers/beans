@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Loading">
+  <style>
+    .stage{transform-origin:60px 78px;animation:bob .5s ease-in-out infinite alternate}
+    .body{transform-origin:60px 62px;animation:sway 1s ease-in-out infinite}
+    .armL{transform-origin:47px 66px;animation:armL 1s ease-in-out infinite}
+    .armR{transform-origin:85px 56px;animation:armR 1s ease-in-out infinite}
+    .legL{transform-origin:52px 92px;animation:legL 1s ease-in-out infinite}
+    .legR{transform-origin:68px 92px;animation:legR 1s ease-in-out infinite}
+    .shadow{transform-origin:60px 110px;animation:shadow .5s ease-in-out infinite alternate}
+    .eye{animation:blink 3.2s linear infinite}
+    @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-7px)}}
+    @keyframes sway{0%,100%{transform:rotate(-11deg)}50%{transform:rotate(11deg)}}
+    @keyframes armL{0%,100%{transform:rotate(-70deg)}50%{transform:rotate(30deg)}}
+    @keyframes armR{0%,100%{transform:rotate(-30deg)}50%{transform:rotate(70deg)}}
+    @keyframes legL{0%,100%{transform:rotate(-25deg)}50%{transform:rotate(15deg)}}
+    @keyframes legR{0%,100%{transform:rotate(-15deg)}50%{transform:rotate(25deg)}}
+    @keyframes shadow{from{transform:scale(1,1);opacity:.28}to{transform:scale(.72,.7);opacity:.14}}
+    @keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <ellipse class="shadow" cx="60" cy="110" rx="24" ry="5" fill="#000"/>
+  <g class="stage">
+    <!-- legs -->
+    <g class="legL"><path d="M52 92 L46 106" stroke="#5a2f17" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="44" cy="108" rx="7" ry="3.5" fill="#5a2f17"/></g>
+    <g class="legR"><path d="M68 92 L74 106" stroke="#5a2f17" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="76" cy="108" rx="7" ry="3.5" fill="#5a2f17"/></g>
+    <!-- arms -->
+    <g class="armL"><path d="M47 66 Q34 62 28 50" stroke="#5a2f17" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="27" cy="48" r="4.2" fill="#5a2f17"/></g>
+    <g class="armR"><path d="M85 56 Q97 52 101 42" stroke="#5a2f17" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="102" cy="40" r="4.2" fill="#5a2f17"/></g>
+    <!-- body: pinto bean (kidney silhouette, leaning) -->
+    <g class="body">
+      <g transform="rotate(-14 60 62)">
+        <path id="bean" d="M61 26 C80 26 90 40 88 60 C86 80 78 96 61 97 C49 98 40 90 41 79 C42 70 51 68 51 61 C51 54 42 52 41 44 C40 34 48 26 61 26 Z" fill="#d9a06a" stroke="#5a2f17" stroke-width="3" stroke-linejoin="round"/>
+        <!-- highlight -->
+        <path d="M66 32 C72 33 78 38 80 46" stroke="#f3cfa3" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9"/>
+        <!-- hilum in the notch -->
+        <ellipse cx="50.5" cy="54" rx="2" ry="3.6" fill="#f6e3c8" stroke="#5a2f17" stroke-width="1.2"/>
+        <!-- pinto mottling: streaky blotches following the curve -->
+        <g fill="#8c4a26" opacity=".8">
+          <path d="M70 40 c5 -1 9 3 8 7 c-1 4 -6 5 -9 3 c-3 -2 -4 -8 1 -10z"/>
+          <path d="M76 58 c4 0 6 4 5 8 c-1 4 -5 6 -8 4 c-3 -2 -2 -12 3 -12z"/>
+          <path d="M60 74 c5 -2 10 2 9 7 c-1 5 -7 6 -11 4 c-4 -2 -3 -9 2 -11z"/>
+          <path d="M66 88 c3 -1 6 1 5 4 c-1 3 -5 3 -7 1 c-2 -2 -1 -4 2 -5z"/>
+          <path d="M55 40 c3 -1 5 2 4 5 c-1 2 -4 3 -6 1 c-2 -2 -1 -5 2 -6z"/>
+          <path d="M48 84 c2 -1 4 1 4 3 c0 2 -3 3 -5 2 c-2 -1 -1 -4 1 -5z"/>
+        </g>
+      </g>
+      <!-- face -->
+      <g class="eye" style="transform-origin:56px 58px"><circle cx="56" cy="58" r="3" fill="#2b1608"/><circle cx="57" cy="57" r="1" fill="#fff"/></g>
+      <g class="eye" style="transform-origin:70px 58px"><circle cx="70" cy="58" r="3" fill="#2b1608"/><circle cx="71" cy="57" r="1" fill="#fff"/></g>
+      <path d="M56 68 Q63 75 71 68" stroke="#2b1608" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      <circle cx="51" cy="66" r="3" fill="#e9836a" opacity=".55"/>
+      <circle cx="76" cy="65" r="3" fill="#e9836a" opacity=".55"/>
+    </g>
+  </g>
+</svg>
