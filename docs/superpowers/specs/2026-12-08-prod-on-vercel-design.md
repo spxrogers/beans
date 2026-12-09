@@ -143,7 +143,8 @@ timestamp). These are today's can facts from `REC` in `index.html`.
 {"ts":"2026-12-09T01:04:22Z","can":"heb-charro","s":{"flavor":4,"seasoning":5,"texture":5,"finish":5},"notes":"OMG fantastic.","tasted":"2026-12-08"}
 ```
 
-- `s` holds 1 to 5 integers for any of the five categories from `CATS`.
+- `s` holds scores from 1 to 5 **in steps of 0.5** (half points allowed,
+  owner's decision 2026-12-09) for any of the five categories from `CATS`.
   A blank category is left out, as today.
 - A line may have an empty `s` if it has `notes`. That makes a note-only
   entry, which shows as unranked.
@@ -267,7 +268,7 @@ A **data PR** (one that only touches `data/`) passes if all of these hold:
 3. **Append-only:** the old file is an exact prefix of the new one.
 4. **Each new line:**
    - It is valid JSON with known fields only.
-   - Scores are integers 1 to 5.
+   - Scores are from 1 to 5 in steps of 0.5.
    - `notes` is at most 500 characters.
    - `ts` is later than the file's previous line.
    - `ts` is no more than 5 minutes in the future and no more than 7 days
@@ -327,7 +328,10 @@ centred dialog on desktop.
 - It shows the can facts, the current score in the current mode, and the
   list of raters, each with their score and notes.
 - Signed in, the sheet adds "Your rating": five pips, notes, and a
-  tasted date that defaults to today. Pip taps update the header score
+  tasted date that defaults to today. **Half points:** tap a pip once for
+  a whole point, and tap the same pip again to make it a half (3, then
+  3.5, then back to 3). A half pip shows half-filled. The score shown
+  anywhere keeps two decimals, as now. Pip taps update the header score
   live, as now.
 - "Done" submits, using the existing "Refrying…" overlay.
 - You can retract your own rating.
@@ -361,9 +365,18 @@ now critical.
   and Rosarita Vegetarian.
 - `data/ratings/spxrogers.jsonl`:
   - The H-E-B and Amy's ratings, with timestamps from their tasted dates.
-  - Note-only entries for the three cans from Steven's Notes file. They
-    are unscored, so they're unranked until he scores them on the live
-    site.
+  - Ratings for the three cans from Steven's Notes file. He gave the
+    scores on 2026-12-09, `tasted` is 2026-08-13 (the note's date), and
+    the notes are carried over as written:
+
+    | Can | Flavor | Seasoning | Texture | Finish | Doctor | Score |
+    |---|---|---|---|---|---|---|
+    | La Preferida | 4 | 3 | 4 | 3 | 4 | 3.60 |
+    | Ortega | 3 | 3 | 3 | 2 | 3 | 2.80 |
+    | Rosarita Vegetarian | 3.5 | 4 | 5 | 4 | — (needed none) | 4.06 |
+
+  - The spx leaderboard at launch: H-E-B 4.67, Rosarita 4.06, La Preferida
+    3.60, Ortega 2.80, Amy's 2.70.
 - His notes, as written:
   - **La Preferida** (fat free): creamy without milk; good ingredients
     (bean, water, salt only); good bean flavor.
@@ -456,8 +469,8 @@ coverage before anything goes live.
 **On the real repo, before DNS:** a rehearsal on Vercel's own production
 URL (`*.vercel.app`), with that URL as the App's first callback URL.
 Steven's real first actions are the test:
-- He scores La Preferida, Ortega and Rosarita.
-- He re-rates one.
+- He adds and rates a new can, including a half point.
+- He re-rates one existing can.
 - He retracts and re-adds one.
 
 Each produces a real bot PR that should pass `validate`, merge itself
