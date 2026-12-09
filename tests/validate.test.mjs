@@ -135,7 +135,7 @@ test("edit an existing line fails (not append-only)", () => {
 
 test("delete a line fails for non-owner, passes for owner", () => {
   const before = L(T1) + L(T2);
-  bad(ctx([ratings("bob", before, L(T1))]));
+  bad(ctx([ratings("bob", before, L(T1))]), /append-only/);
   const r = check(ctx([ratings("bob", before, L(T1))], { login: "spxrogers" }));
   assert.equal(r.ok, true, r.errors.join());
 });
@@ -225,5 +225,53 @@ test("owner PR must leave every touched file valid in full", () => {
   bad(o([ratings("bob", L(T2), L(T2) + L(T1))]), /later than the previous/);
   bad(o([{ path: "data/cans/amys.json", status: "modified", before: "{}", after: '{"id":"amys"}' }]), /brand is required/);
   const ok = check(o([{ path: "data/cans/amys.json", status: "modified", before: "{}", after: JSON.stringify({ ...OK_CAN, id: "amys" }) }]));
+  assert.equal(ok.ok, true, ok.errors.join());
+});
+
+test("__proto__ keys are rejected in a line, in s and in a can file", () => {
+  const line = JSON.parse(`{"ts":"${T1}","can":"heb-charro","s":{"flavor":3},"__proto__":{"x":1}}`);
+  fails(line, /unknown field "__proto__"/);
+  const s = JSON.parse(`{"ts":"${T1}","can":"heb-charro","s":{"__proto__":3,"flavor":3}}`);
+  fails(s, /unknown category "__proto__"/);
+  const can = JSON.parse(JSON.stringify(OK_CAN).replace("{", '{"__proto__":{"a":1},'));
+  assert.match(validateCan(can, { id: "heb-charro" }).join(), /unknown field "__proto__"/);
+});
+
+test("invalid ctx.now fails closed", () => {
+  const f = [ratings("bob", null, L(T1))];
+  bad(ctx(f, { now: new Date("nope") }), /valid date/);
+  bad(ctx(f, { now: "2026-12-09T12:00:00Z" }), /valid date/);
+  bad(ctx(f, { now: undefined }), /valid date/);
+});
+
+test("error text is quoted, truncated and capped", () => {
+  const evil = "a".repeat(200) + "\nINJECT";
+  const e = validateLine(with_({ [evil]: 1 })).join();
+  assert.ok(e.length < 100 && !e.includes("INJECT"));
+  const r = bad(ctx([{ path: "data/" + evil, status: "renamed", before: null, after: "" }]));
+  assert.ok(r.errors.join().length < 200);
+  const many = Array.from({ length: 80 }, (_, i) => `{"ts":"2026-12-09T11:${String(i % 60).padStart(2, "0")}:00Z","can":"nope"}\n`).join("");
+  const big = bad(ctx([ratings("bob", null, many)]));
+  assert.equal(big.errors.length, 51);
+  assert.match(big.errors[50], /^…and \d+ more$/);
+});
+
+test("unknown status, zero files and bad added files fail", () => {
+  bad(ctx([{ path: "data/ratings/bob.jsonl", status: "renamed", before: null, after: L(T1) }]), /unknown status "renamed"/);
+  bad(ctx([]), /no files/);
+  bad(ctx([{ path: "data/ratings/bob.jsonl", status: "added", before: L(T1), after: L(T1) + L(T2) }]), /already has contents/);
+});
+
+test("removals: non-owner cannot; owner cannot remove weights/blocked or a referenced can", () => {
+  const rate = ratings("bob", null, L(T1));
+  bad(ctx([{ path: "data/ratings/bob.jsonl", status: "removed", before: L(T1), after: null }]), /cannot be removed/);
+  bad(ctx([rate, { path: "data/cans/amys.json", status: "removed", before: "{}", after: null }]), /only be edited by the owner/);
+  const own = (files, over) => ctx(files, { login: "spxrogers", ...over });
+  bad(own([{ path: "data/weights.json", status: "removed", before: "{}", after: null }]), /cannot be removed/);
+  bad(own([{ path: "data/blocked.json", status: "removed", before: "[]", after: null }]), /cannot be removed/);
+  const rmCan = { path: "data/cans/amys.json", status: "removed", before: "{}", after: null };
+  bad(own([rmCan, ratings("bob", null, L(T1, "amys"))]), /still has ratings/);
+  bad(own([rmCan], { ratingFiles: new Map([["alice", L(T1, "amys")]]) }), /still has ratings/);
+  const ok = check(own([rmCan], { ratingFiles: new Map([["alice", L(T1)]]) }));
   assert.equal(ok.ok, true, ok.errors.join());
 });
