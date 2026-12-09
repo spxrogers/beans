@@ -1,287 +1,455 @@
-# Refried Index in production on Vercel
+# Refried Index in production on Vercel, with community ratings
 
-Date: 2026-12-08. Status: draft for owner approval.
+Date: 2026-12-08, revised 2026-12-09. Status: draft for owner approval.
 
 ## Intent
 
-Put the Refried Index live at **beans.spxrogers.com** as one shared bean
-leaderboard. Anyone can look at it. Only Steven (GitHub `spxrogers`) can
-change it, and he does that from his phone in the kitchen, often
-mid-burrito. The data lives in the repo as a plain JSON file, so every
-rating is a commit and the history of the bean list is the git history.
+Put the Refried Index live at **beans.spxrogers.com**. It has two views
+of the same cans:
 
-Today every browser keeps its own private copy in `localStorage`, so the
-list on Steven's phone and the list a visitor sees are unrelated. That is
-what this change fixes.
+```
+Ratings:  spx (x|o) community
+```
+
+- **spx** (the default) is Steven's own leaderboard. Steven is GitHub
+  `spxrogers`. This is the site as it works today.
+- **community** counts every submission from anyone who signs in with
+  GitHub, Steven's included.
+
+Steven mostly rates on his phone in the kitchen, often mid-burrito, so
+rating has to stay as quick as it is today: score five pips, done.
+
+The data lives in the repo, and every rating arrives as a PR that merges
+itself once automated checks pass. So the bean list's history is the git
+history, and nobody needs to run a database. The repo goes public at
+launch.
 
 ## Goals
 
-- One source of truth: `data/beans.json` on `main`.
-- Visitors get a read-only leaderboard: podium, ticker, cards and table.
-- Steven edits by signing in with GitHub. Tapping **Add a can** while
-  signed out goes to the GitHub login and comes back to the page with
-  the new-can sheet open.
-- No secret is ever readable by page JavaScript or stored in the repo.
-- Every change Steven saves is a commit on `main`, and the live site
-  shows it.
-- The page stays one static `index.html` with no build step.
+- Anyone can view both modes. Anyone with a GitHub account can rate a can
+  or add a can, and the rating is credited to their username.
+- **Add a can**, tapped while signed out, goes to GitHub's login and comes
+  back to the page with the new-can sheet open.
+- Every submission is a new entry. A re-review doesn't overwrite anything;
+  the newest entry per person per can is the one that counts.
+- Every submission arrives as a PR. A PR that passes the checks merges
+  automatically, the owner's and everyone else's alike. The site
+  updates about a minute later.
+- The checks stop people from submitting as someone else, touching other
+  people's entries, editing can facts that aren't theirs to edit, or
+  sneaking in anything other than well-formed ratings.
+- No secret is readable by page JavaScript or stored in git.
+- The page stays one hand-written `index.html` with no framework.
 
 ## Non-goals
 
-- Ratings from anyone but the owner.
-- A database. Git is the store.
+- Tools for merging duplicate cans. Steven fixes duplicates by hand.
+- Photos, comments, notifications, user profiles.
+- Offline saving. A failed submit says so and keeps the sheet open.
 - The other polish items in `CLAUDE.md` (mobile footer overlap, table
   truncation, quick-rate mode, sodium badge). They stay on the list for
-  later. The exception is item 2 (import replaces every row), which this
-  work fixes because import now writes to the shared list.
-- Offline saving. A failed save says so and keeps the edits on screen;
-  there is no background retry queue.
+  later.
 
 ## Anti-goals (a failure even if it works)
 
-- A GitHub token, client secret or session key readable from the page.
-- A visitor able to change the shared list, or a "Clear all" that wipes it.
-- Losing ratings already saved in `localStorage` on Steven's phone.
-- Any drift from the Fiesta theme or changes to the dancing bean.
-- Saving that is slower or fussier than today's sheet: score five
-  pips, done.
+- A GitHub token, client secret, private key or session key readable from
+  the page, or committed to the public repo.
+- A submission showing up under someone else's name.
+- Anyone but Steven changing can facts, the official weights, or another
+  person's entries.
+- One stuck PR blocking other people's submissions.
+- Rating that is slower or fussier than today's sheet.
+- Any drift from the Fiesta theme, or any change to the dancing bean.
+- Losing Steven's existing ratings: the two seeded cans plus the three in
+  his Notes file.
 
 ## Constraints
 
-- Hosting: Vercel, the whole site, on a project linked to
-  `spxrogers/beans`, production branch `main`. GitHub Pages is not used.
-  (The owner ruled out splitting a static host from a separate function
-  host: "all or nothing".)
-- No framework preset and no build command. Vercel serves the repo root
-  statically and runs the function(s) in `api/`.
-- Functions use only Node built-ins, `fetch` and Web Crypto. No npm
-  dependencies, so no `package-lock` to maintain.
-- The page's only cross-origin requests remain Google Fonts. Everything
-  else is same-origin (`/data/beans.json`, `/api/*`).
-- Steven owns the DNS for spxrogers.com and adds the record himself.
+- **Hosting:** Vercel serves the whole site, from a project linked to
+  `spxrogers/beans` with `main` as the production branch. GitHub Pages is
+  not used. (Steven ruled out pairing a static host with a separate
+  function host: "all or nothing".)
+- **Build:** the page has no build. The only build step is one
+  zero-dependency Node script that compiles the data folder into a
+  single JSON file for the page. This loosens the old "no build step" rule
+  in `CLAUDE.md`, which must be updated.
+- **Dependencies:** the function and scripts use only Node built-ins,
+  `fetch` and Web Crypto. No npm dependencies.
+- **Requests:** the page's only cross-origin requests stay Google Fonts.
+- **DNS:** Steven owns the DNS for spxrogers.com and adds the record
+  himself.
+- **Repo:** it is private now (`main` unprotected, checked 2026-12-08) and
+  goes public at launch. GitHub offers branch rules and auto-merge to
+  free accounts on public repos; confirm both once the repo flips.
 
 ## Approaches considered
 
-1. **GitHub Pages plus a token pasted on the phone.** The page opens PRs
-   straight from the browser. No server, but a long-lived key lives in
-   the phone's browser. The owner flagged that as too risky.
-2. **GitHub Pages plus a pre-filled GitHub issue and an Action.** No
-   server and no key, but each save leaves the page for a GitHub form,
-   and the iPhone GitHub app may drop the pre-filled text.
-3. **GitHub App sign-in.** Tap Add, log in with GitHub, come back
-   signed in. This needs one server-side step to swap GitHub's login code
-   for a token, because that swap needs the App's client secret. The
-   owner chose this, and chose to host the whole site on Vercel instead
-   of pairing GitHub Pages with a lone function.
-4. **A Claude artifact as the source of truth, with Claude syncing it
-   into PRs.** Rejected: two copies of the data, a delay before the live
-   site catches up, and publishing depends on a Claude session running.
+### Hosting and sign-in
 
-**Picked: 3, with everything on Vercel.**
+1. **GitHub Pages plus a token pasted on the phone.** The page opens PRs
+   straight from the browser. A long-lived key would live in the phone's
+   browser, which Steven flagged as too risky.
+2. **GitHub Pages plus a pre-filled GitHub issue and an Action.** No server
+   and no key, but every save leaves the page for a GitHub form.
+3. **GitHub App sign-in.** The login needs one server-side step that uses
+   the App's secret. Steven chose this, with everything hosted on Vercel.
+4. **A Claude artifact as the source of truth, with Claude syncing it into
+   PRs.** Rejected: two copies of the data, and publishing would depend on
+   a Claude session running.
+
+**Picked: 3, all on Vercel.**
+
+### Storing ratings so that PRs that merge themselves don't collide
+
+1. **One shared `beans.json`.** Any two PRs open at the same time conflict.
+2. **One shared append-only JSONL file.** Also conflicts. Tested locally:
+   two branches each appending one line, the second merge fails. Git's
+   "union" merge setting would fix it, but GitHub's PR check reportedly
+   ignores it. GitHub's "update branch" merges `main` in and hits the same
+   conflict.
+3. **One file per submission.** Never conflicts, but it means many tiny
+   files.
+4. **One append-only JSONL file per person.** A conflict needs the same
+   person to have two submissions open at once. The server removes even
+   that case for site submissions (see "Submitting").
+
+**Picked: 4.**
 
 ## Design
 
-### Data file
+### Data layout (in git)
 
-`data/beans.json`:
-
-```json
-{
-  "version": 1,
-  "weights": { "flavor": 3, "seasoning": 2, "texture": 2, "finish": 2, "doctor": 1 },
-  "rows": [ { "id": "heb-charro", "brand": "H-E-B", "...": "...", "s": { "flavor": 4 } } ]
-}
+```
+data/
+  cans/<can-id>.json           one file per can: facts
+  ratings/<github-login>.jsonl  one per person, append-only
+  weights.json                  official weights (Steven only)
+  blocked.json                  logins whose entries are ignored (Steven only)
 ```
 
-- Rows keep exactly today's shape (`blank()` and `SEED_ROWS` in
-  `index.html`). The two seed rows move into this file, and `SEED_ROWS`
-  is deleted from the page.
-- `weights` here are the owner's weights, which set the official
-  ranking.
-- The page loads it with `fetch("/data/beans.json")` on start, showing
-  the dancing bean while it loads.
+**Can file** (`data/cans/heb-charro.json`): `id`, `brand`, `product`,
+`beanType`, `fatType`, `sodium`, `serving`, `ingredients`, `netWt`,
+`price`, `store`, plus `addedBy` (a login) and `addedAt` (an ISO
+timestamp). These are today's can facts from `REC` in `index.html`.
 
-### Sign-in (GitHub App)
+- `id` matches `^[a-z0-9-]{1,48}$`. For a new can it is made from the
+  brand and product.
+- Whoever adds a can supplies its facts. After that only Steven can edit
+  them.
 
-- A GitHub App named for the site, installed **only** on `spxrogers/beans`,
-  with repository permission **Contents: read and write** (plus the
-  metadata read GitHub always adds). No webhooks.
-  Callback URL: `https://beans.spxrogers.com/api/auth/callback`.
-- `GET /api/auth/login?return=<path>`: makes a random `state`, puts it in a
-  short-lived HttpOnly cookie, redirects to GitHub's authorize page.
-  `return` must be a same-site path (starts with `/`, not `//`).
-- `GET /api/auth/callback`: checks `state`, exchanges the code for a user
-  token using the client secret, calls `GET /user`.
-  - If the login is not in `OWNER_LOGINS`: no session is created.
-    Redirect back with `?readonly=1`. The page shows a toast in the
-    Fiesta voice, e.g. "This is Steven's bean list. Look, don't touch."
-  - Otherwise: set the session cookie and redirect to `return`.
-- **Session cookie:** the user token, refresh token, login and expiry,
-  encrypted with AES-GCM under `SESSION_SECRET`. Flags `HttpOnly`,
-  `Secure`, `SameSite=Lax`, `Path=/api`, `Max-Age` about 180 days. Page
-  JavaScript can never read it.
-- **Token refresh:** GitHub App user tokens are short-lived and come
-  with a longer-lived refresh token. (Builder: confirm the current
-  lifetimes in GitHub's docs.) When the token has expired, the function
-  refreshes it server-side and rewrites the cookie. So Steven signs in
-  once per phone, not once per burrito. If refresh fails, the API
-  answers 401 and the page sends him through login again with the same
-  return path.
-- `POST /api/auth/logout` clears the cookie. A small "Sign out" link
-  sits in the footer when signed in.
-- `GET /api/me` returns `{ login, canEdit }` or `{ canEdit: false }`.
+**Rating entry**, one JSON object per line in
+`data/ratings/<login>.jsonl`:
 
-### Write API
+```json
+{"ts":"2026-12-09T01:04:22Z","can":"heb-charro","s":{"flavor":4,"seasoning":5,"texture":5,"finish":5},"notes":"OMG fantastic.","tasted":"2026-12-08"}
+```
 
-One function, `api/index.js`, using the Web-standard `fetch` export, with
-`vercel.json` rewrites sending `/api/*` to it. Endpoints:
+- `s` holds 1 to 5 integers for any of the five categories from `CATS`.
+  A blank category is left out, as today.
+- A line may have an empty `s` if it has `notes`. That makes a note-only
+  entry, which shows as unranked.
+- `{"ts":…, "can":…, "retract":true}` withdraws that person's rating of
+  that can.
+- The newest line per person per can wins.
 
-| Method | Path | Does |
-|---|---|---|
-| PUT | `/api/rows/:id` | Insert or replace one row |
-| DELETE | `/api/rows/:id` | Remove one row |
-| PUT | `/api/weights` | Set the owner's weights |
-| POST | `/api/import` | Merge rows by `id` (incoming wins on a clash) |
+### Data build (Vercel build command)
 
-Each write:
+`node scripts/build-data.mjs` reads `data/` and writes one generated file
+for the page, `/data/beans.json`. The file is gitignored. The builder
+picks the output location that Vercel will serve for a no-framework
+project with a build command. The script:
 
-1. Checks the session and that the login is in `OWNER_LOGINS`.
-2. Checks `Origin` equals the site origin and the body is JSON
-   (CSRF guard on top of `SameSite=Lax`).
-3. Validates the payload:
-   - `id` matches `^[a-z0-9-]{1,40}$`.
-   - Each score is an integer 1 to 5, or absent.
-   - Weights are integers 0 to 5.
-   - Known fields only, with string length caps.
-   - Numbers are non-negative or `""`.
-4. Reads `data/beans.json` and its `sha` from the GitHub contents API
-   with the user's token, applies the one change, and writes it back
-   with that `sha`. A conflict (someone else committed first) re-reads
-   and retries, at most twice.
-5. Commit message says what happened, e.g.
-   `Rate H-E-B Texas Style Refried Charro Beans: 4.67`,
-   `Edit Amy's Organic Traditional`, `Remove …`, `Import 3 cans`.
-6. Returns the new file, so the page re-renders at once instead of
-   waiting for the redeploy.
+1. Loads cans, weights and the blocked list.
+2. Reads every `ratings/*.jsonl` and drops blocked logins.
+3. Keeps the newest line per (login, can). A retraction removes that
+   person's rating.
+4. Writes `{ weights, cans, ratings }`, where `ratings` holds only the
+   latest entries, each tagged with `by`.
+5. Also writes `/data/submissions.jsonl`, every submission ever, for anyone
+   who wants the full history.
+6. Re-runs the same validation the checks use, and fails the build on bad
+   data, so a broken file never replaces a working site.
 
-**Commits go straight to `main`, not through a PR.** This is a call made
-for the owner to check: the PR was a stand-in for review when there was no
-server. The function now validates every write and only the owner can
-write, so a PR would be an extra tap with nothing to review. Each commit
-triggers a Vercel production deploy. `main` has no branch protection
-today (checked 2026-12-08; the repo is private), so direct commits work.
-If protection is ever added, the App needs a bypass.
+### Sign-in
 
-Commits are made with Steven's user token, so GitHub shows him as the
-author, with the App noted.
+A GitHub App, installed **only** on `spxrogers/beans`:
+
+- Repository permissions: **Contents: read and write**, **Pull requests:
+  read and write**, Metadata: read. No webhooks.
+- Callback URL: `https://beans.spxrogers.com/api/auth/callback`. A second
+  one for local `vercel dev` is fine.
+
+Flow:
+
+- `GET /api/auth/login?return=<path>` makes a random `state`, stores it in
+  a short-lived HttpOnly cookie, and redirects to GitHub's authorize page.
+  `return` must be a same-site path: it starts with `/` and not `//`.
+- `GET /api/auth/callback` checks `state`, exchanges the code (using the
+  client secret), and calls `GET /user` **only to learn the login**.
+  - The user's GitHub token is then thrown away. It is never stored and
+    never used to write.
+  - Blocked logins get no session.
+- **Session cookie:** `{ login, exp }`, signed with HMAC-SHA256 under
+  `SESSION_SECRET`.
+  - Flags: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`.
+  - Lifetime about 180 days, so Steven signs in once per phone.
+  - There is no token in it to steal.
+- `POST /api/auth/logout` clears it. `GET /api/me` returns
+  `{ login, isOwner }` or `{ login: null }`. A small "Sign out" link sits
+  in the footer.
+
+### Submitting (one function, `api/index.js`)
+
+The function uses the Web-standard `fetch` export, with `vercel.json`
+rewrites sending `/api/*` to it.
+
+All writes go through the **App's bot identity**, using an installation
+token minted from the App's private key. The bot is needed because
+outsiders can't push branches to the repo, so their own tokens couldn't
+open PRs here. The server has already confirmed who is signed in, and the
+PR says so.
+
+| Method | Path | Who | Does |
+|---|---|---|---|
+| POST | `/api/ratings` | signed in | Append one rating line. If `newCan` facts are included, also add `data/cans/<id>.json` |
+| POST | `/api/ratings/retract` | signed in | Append a retraction for one of your own cans |
+| PUT | `/api/cans/:id` | owner | Edit a can's facts |
+| PUT | `/api/weights` | owner | Set the official weights |
+| POST | `/api/moderate` | owner | Remove a given line from someone's file, or add a login to `blocked.json` |
+
+Every write:
+
+1. Checks the session, then `Origin` equals the site origin and the body
+   is JSON (a CSRF guard on top of `SameSite=Lax`).
+2. Validates with the **same module** the PR checks use (`lib/validate.mjs`).
+3. If the user already has an open bot PR, adds a commit to that PR's
+   branch. Otherwise it creates a branch from `main`, commits, and opens a
+   PR. So one person never has two of their own open PRs from the site.
+   - Branch: `rating/<login>/<ts>`.
+   - Title example: `@spxrogers rates H-E-B Texas Style Refried Charro
+     Beans: 4.67`.
+   - The body records the signed-in login.
+4. Turns on auto-merge for the PR.
+
+   **A stuck PR never blocks the next rating** (builder's call, made for
+   the owner to check). The server only adds to an open PR if it is still
+   mergeable and its checks haven't failed. Otherwise:
+   - It closes the stuck PR with a comment.
+   - It opens a fresh one from `main`.
+   - It re-validates the stuck PR's lines against the current `main`,
+     carries over the ones that still pass, and drops the rest.
+   - If a new can's id now already exists (two people added the same can),
+     it drops that can file and points the rating at the existing can.
+5. Returns the new entry. The page shows it right away as
+   "pending · refrying", then keeps polling `/data/beans.json` (about every
+   20 seconds, for up to 3 minutes) until it appears.
+   - If it hasn't appeared by then, the page asks `GET /api/ratings/pending`
+     for the state of the submitter's open PR.
+   - If the PR failed, the sheet shows why and offers a one-tap retry.
+   - If it's just slow, the entry keeps its pending badge.
+
+### Checks on every PR (GitHub Action `validate`)
+
+The Action runs on every PR, whether opened by the bot or directly from a
+fork. It uses `pull_request_target`, reads the changed files through the
+GitHub API, and **never checks out or runs the PR's code**. The validator
+comes from `main`.
+
+A **data PR** (one that only touches `data/`) passes if all of these hold:
+
+1. **Paths:**
+   - It changes exactly one `data/ratings/<login>.jsonl`, by adding or
+     modifying it.
+   - It may also add new files under `data/cans/`.
+   - It changes nothing else.
+2. **Attribution:**
+   - For a bot PR, `<login>` matches the login the server recorded.
+   - For any other PR, `<login>` equals the PR author.
+3. **Append-only:** the old file is an exact prefix of the new one.
+4. **Each new line:**
+   - It is valid JSON with known fields only.
+   - Scores are integers 1 to 5.
+   - `notes` is at most 500 characters.
+   - `ts` is later than the file's previous line.
+   - `ts` is no more than 5 minutes in the future and no more than 7 days
+     in the past, measured when the check runs, not when the PR was
+     opened. That way a PR that stays open a while doesn't fail forever.
+   - `can` exists on `main` or is added in this PR.
+5. **New cans:**
+   - The id pattern holds and the id doesn't already exist.
+   - Known fields only, with length caps.
+   - `addedBy` equals `<login>`.
+6. **Limits:**
+   - At most 20 new lines and 5 new cans per PR.
+   - The author's GitHub account is at least 7 days old.
+   - The login is not in `blocked.json`.
+
+Steven's own data PRs, his bot PRs and the ones he opens himself, may
+also edit `data/cans/*`, `weights.json` and `blocked.json`, and remove
+lines (moderation).
+
+A PR that passes is merged automatically by GitHub's auto-merge, with a
+branch rule on `main` that requires the `validate` check. If a fork PR
+passes, the Action turns on auto-merge itself. A PR that touches anything
+outside `data/` is never auto-merged; it is an ordinary PR for Steven to
+review.
 
 ### Page changes (`index.html`)
 
-- **Source of truth:** state comes from `/data/beans.json`, not
-  `localStorage`. `localStorage` keeps only:
-  - the visitor's sort choice;
-  - the visitor's own weight tweaks (below);
-  - a marker that local data was already migrated.
-- **Visitor mode** (not signed in):
-  - Cards open the sheet read-only (pips and fields disabled, no delete).
-  - Table cells render as text, not inputs.
-  - Import and Clear all are hidden. Export JSON and CSV stay.
-  - **Add a can** stays visible. Tapping it goes to
-    `/api/auth/login?return=/%23add`, and on return the `#add` hash opens
-    a new-can sheet.
-- **Weights tab for visitors** (a call for the owner to check): the sliders
-  still move and re-rank the list in that browser only, labelled "Your
-  weights (just for you)" with a "Back to Steven's weights" reset. They
-  are never sent anywhere. The owner sees the same sliders labelled as
-  the official weights, and moving them saves through `PUT /api/weights`.
-- **Owner mode:**
-  - Mobile sheet: pip taps update the header score live, as now. Closing
-    the sheet ("Done") sends one `PUT /api/rows/:id`, with the existing
-    "Refrying…" overlay. On failure the sheet stays open, a toast says
-    it didn't save, and a retry is one tap.
-  - Desktop table: inline edits save per row, debounced about one second
-    after the last change. The existing `#saved` indicator shows
-    "Saving…", "Saved 3:41 PM" or "Didn't save, retry".
-  - Delete a row: confirm, then `DELETE`.
-  - **Clear all is removed.** It's too dangerous against the shared list.
-  - Import JSON merges by `id` via `/api/import`.
-- **No browser-storage migration.** The only ratings outside the seed are
-  in an Apple Notes file (shared 2026-12-09 as a screen recording):
-  La Preferida, Ortega and Rosarita Vegetarian, with notes but no
-  numeric scores. They go into the initial `beans.json` as unscored rows
-  carrying their notes and can facts, and Steven scores them on the live
-  site. Unscored rows already show as "unranked". Notes as written:
-  - La Preferida (fat free): creamy without milk; good ingredients (bean,
-    water, salt only); good bean flavor.
-  - Ortega (fat free, 16 oz): fine bean flavor; needed to be thinned out;
-    not bad but not great; would get again but forgettable; high salt
-    content.
-  - Rosarita Vegetarian (16 oz, 470 mg sodium per 128 g, canola oil, 12
+**Loading:** state comes from `/data/beans.json`, with the dancing bean
+showing while it loads. `SEED_ROWS` and `localStorage` as the data store
+are removed. `localStorage` keeps only:
+
+- the sort choice;
+- the visitor's own weight tweaks;
+- pending submissions not yet merged.
+
+**Ratings toggle:** `Ratings: spx (x|o) community`, styled to match
+Fiesta, sitting by the podium.
+
+- It defaults to **spx** on every visit. `?view=community` links to
+  community mode.
+- **spx:** scores are `spxrogers`' latest entries. Cans he hasn't rated
+  don't appear.
+- **community:** a can's score is the average of each rater's weighted
+  score, shown with a count, e.g. `4.21 · 7 ratings`.
+- Podium, ticker, cards and table work the same in both modes.
+
+**Weights:** the official weights in `weights.json` drive both modes.
+
+- Visitors can move the sliders to re-rank in their own browser only,
+  labelled "Your weights (just for you)", with a reset back to Steven's.
+- Steven's sliders save the official weights through `PUT /api/weights`.
+  The save goes as a single PR once he stops moving them.
+
+**Can sheet:** the existing full-screen sheet on mobile, opened as a
+centred dialog on desktop.
+
+- It shows the can facts, the current score in the current mode, and the
+  list of raters, each with their score and notes.
+- Signed in, the sheet adds "Your rating": five pips, notes, and a
+  tasted date that defaults to today. Pip taps update the header score
+  live, as now.
+- "Done" submits, using the existing "Refrying…" overlay.
+- You can retract your own rating.
+- Steven can also edit the facts and remove anyone's entry.
+
+**Desktop table:** it becomes read-only. Clicking a row opens the sheet. A
+change per keystroke would mean a PR per keystroke. This changes the
+"editable table" line in `CLAUDE.md`.
+
+**Add a can:**
+
+- Signed out, it goes to `/api/auth/login?return=/%23add`.
+- Signed in, it opens the sheet with a search over existing cans, so
+  duplicates are less likely, and a "new can" form: brand and product
+  required, other facts optional, plus the pips.
+
+**Removed:** Import JSON and Clear all. Export JSON and CSV stay, and
+export the current mode.
+
+**Escaping:** community notes are shown to every visitor, so escaping is
+now critical.
+
+- Extend `esc()` to also escape `'` and `>`.
+- Run every value from the data through it, ids included.
+- Add a test that renders a hostile note and confirms nothing executes.
+
+### Starting data
+
+- Can files for the five cans: H-E-B Charro and Amy's from `SEED_ROWS`
+  (keeping ids `heb-charro` and `amys-trad`), plus La Preferida, Ortega
+  and Rosarita Vegetarian.
+- `data/ratings/spxrogers.jsonl`:
+  - The H-E-B and Amy's ratings, with timestamps from their tasted dates.
+  - Note-only entries for the three cans from Steven's Notes file. They
+    are unscored, so they're unranked until he scores them on the live
+    site.
+- His notes, as written:
+  - **La Preferida** (fat free): creamy without milk; good ingredients
+    (bean, water, salt only); good bean flavor.
+  - **Ortega** (fat free, 16 oz): fine bean flavor; needed to be thinned
+    out; not bad but not great; would get again but forgettable; high
+    salt content.
+  - **Rosarita Vegetarian** (16 oz, 470 mg sodium per 128 g, canola oil, 12
     ingredients): no milk needed; good bean flavor; creamy; fun: whole
     pintos in for texture; did not add seasoning; color: warm brown; can
     taste: none.
-- **Escaping:** all row text already goes through `esc()`. Extend `esc` to
-  also escape `'` and `>`, and pass `r.id` through it too, even though the
-  server validates ids.
+- `weights.json`: today's defaults, which are 3, 2, 2, 2, 1.
 
 ### Security headers
 
-Set in `vercel.json` for all routes:
+Set in `vercel.json` for every route:
 
-- A `Content-Security-Policy` limiting scripts to self plus the page's
-  inline script, styles to self and Google Fonts CSS, fonts to Google
-  Fonts, images to self and `data:`, and connections to self.
+- A `Content-Security-Policy`:
+  - scripts: self plus the page's inline script;
+  - styles: self, the inline styles, and Google Fonts CSS;
+  - fonts: Google Fonts;
+  - images: self and `data:`;
+  - connections: self.
 - `X-Content-Type-Options: nosniff`.
 - `Referrer-Policy: same-origin`.
 
-The session is HttpOnly, so even a script injection could not steal the
-token. It could only act while Steven has the page open, and the CSP
-keeps that hard.
-
 ### Configuration
 
-Vercel environment variables (production):
+Vercel environment variables (production). Steven pastes the secret
+values into Vercel himself, so they never pass through chat or git.
 
 | Name | Value |
 |---|---|
+| `GITHUB_APP_ID` | from the App |
+| `GITHUB_APP_PRIVATE_KEY` | from the App (secret) |
 | `GITHUB_CLIENT_ID` | from the App |
-| `GITHUB_CLIENT_SECRET` | from the App. Steven pastes it into Vercel himself; it never passes through chat |
-| `SESSION_SECRET` | 32+ random bytes, base64 |
-| `OWNER_LOGINS` | `spxrogers` |
+| `GITHUB_CLIENT_SECRET` | from the App (secret) |
+| `SESSION_SECRET` | 32+ random bytes (secret) |
+| `OWNER_LOGIN` | `spxrogers` |
 | `DATA_REPO` | `spxrogers/beans` |
 | `DATA_BRANCH` | `main` |
-| `DATA_PATH` | `data/beans.json` |
 
-### Owner's manual steps
+### Launch order
 
-Steven does these by hand. The plan gives each one with exact values:
+The plan gives Steven exact values for every manual step.
 
-1. Create the GitHub App, generate a client secret, and install the App
-   on `spxrogers/beans` only.
-2. Link the Vercel project to the repo, or approve its creation via
-   the Vercel tools, and set the env vars.
-3. Add the domain in Vercel and create the DNS record Vercel shows for
-   `beans` (a CNAME).
-4. Merge the branch to `main`.
+1. Build and test on the branch. Check it on a Vercel preview deployment.
+   Sign-in only works on the production domain, so on the preview check
+   the read side and run the write side against a test repo, or with
+   `vercel dev`.
+2. Steven creates the GitHub App and installs it on `spxrogers/beans`
+   only.
+3. Steven links the Vercel project and sets the environment variables.
+4. Merge to `main`.
+5. **Audit git history for secrets before going public.** No findings are
+   expected. Then Steven makes the repo public.
+6. Steven adds a branch rule on `main`: require a PR, require `validate`,
+   allow auto-merge. Steven keeps a bypass for his own code changes.
+7. Steven adds the domain in Vercel and the `beans` DNS record that Vercel
+   shows.
+8. Smoke test on the live site: Steven rates a can from his phone, and a
+   second GitHub account rates one. Both PRs merge themselves and appear
+   in the right modes.
 
 ### Docs
 
-Update `CLAUDE.md`. Its hard constraints still say GitHub Pages and
-`localStorage`-only, and must now describe Vercel, `data/beans.json`, the
-API and owner-only edits. Update `README.md`'s run and deploy sections and
-replace its standings table with a pointer to the live site.
+- **`CLAUDE.md`:** rewrite its hard constraints. Replace GitHub Pages,
+  `localStorage`-only, no build step, and the editable desktop table with
+  this design, and describe the data layout and checks.
+- **`README.md`:** replace the standings table with the live link, and
+  add "How to rate": on the site, or by PR to your own
+  `data/ratings/<you>.jsonl`.
 
 ## Left to the builder
 
-- Module layout outside `api/` (shared helpers such as crypto, GitHub
-  client and validation).
-- Exact cookie encoding and key derivation.
-- Exact CSP string. Prefer a hash for the inline script over
-  `'unsafe-inline'` if it stays practical with no build step.
-- Wording of toasts and banners, in the existing Fiesta voice.
-- How to run locally: a second callback URL on the App for
-  `vercel dev` is fine.
-- Tests: zero-dependency `node:test` for validation, row merge, the
-  score formula and cookie round-trip. Plus the visual checks in
-  `CLAUDE.md` at 1400×900 and 390×844 in both visitor and (stubbed)
-  owner mode.
+- Module layout outside `api/`. The validator must be shared by the
+  function, the Action and the data build.
+- How to mint installation tokens with no dependencies: a JWT signed with
+  RS256 using Node's built-in crypto.
+- The exact mechanism for turning on auto-merge, and the exact CSP string.
+  For the CSP, prefer hashes over `'unsafe-inline'` where practical.
+- Wording of toasts, banners and PR text, in the Fiesta voice.
+- Visual styling of the toggle, within the Fiesta theme.
+- Tests:
+  - Zero-dependency `node:test` for the validator, the latest-per-person
+    grouping, the community score, cookie signing, and the hostile-note
+    render.
+  - The visual checks in `CLAUDE.md` at 1400×900 and 390×844, in both
+    modes, signed out and with a stubbed signed-in user.
