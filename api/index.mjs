@@ -87,10 +87,11 @@ export function createHandler({ env, fetch, now }) {
     const state = url.searchParams.get("state");
     const code = url.searchParams.get("code");
     const clear = clearCookie(STATE_COOKIE, STATE_PATH);
+    // Operator errors stay JSON; anything the person can just retry goes back to the page.
     if (!secretOk(env.SESSION_SECRET) || missing(env, CALLBACK_ENV)) return json(500, { error: "config" }, { "Set-Cookie": clear });
-    if (!cookieState || !state || !code || !safeEqual(state, cookieState)) {
-      return json(400, { error: "state" }, { "Set-Cookie": clear });
-    }
+    const failed = () => redirect("/?signin=failed", [clear]);
+    // No code: cancelled on GitHub (error=access_denied) or a broken link.
+    if (!cookieState || !state || !code || !safeEqual(state, cookieState)) return failed();
     const dot = cookieState.indexOf(".");
     const ret = safeReturn(dot < 0 ? "/" : Buffer.from(cookieState.slice(dot + 1), "base64url").toString("utf8"));
 
@@ -105,27 +106,27 @@ export function createHandler({ env, fetch, now }) {
         }),
       });
       const tj = await tr.json().catch(() => null);
-      if (!tj?.access_token) return json(400, { error: "oauth" }, { "Set-Cookie": clear });
+      if (!tj?.access_token) return failed();
       const ur = await fetch("https://api.github.com/user", {
         headers: {
           Accept: "application/vnd.github+json", "User-Agent": "refried-index",
           Authorization: `Bearer ${tj.access_token}`, // used once, then dropped
         },
       });
-      if (!ur.ok) return json(400, { error: "oauth" }, { "Set-Cookie": clear });
+      if (!ur.ok) return failed();
       who = (await ur.json())?.login;
     } catch {
-      return json(502, { error: "github" }, { "Set-Cookie": clear });
+      return failed();
     }
     const name = typeof who === "string" ? who.toLowerCase() : "";
-    if (!LOGIN_RE.test(name)) return json(400, { error: "oauth" }, { "Set-Cookie": clear });
+    if (!LOGIN_RE.test(name)) return failed();
 
     let blocked;
     try {
       blocked = await blockedLogins();
     } catch (e) {
       if (e instanceof ConfigError) return json(500, { error: "config" }, { "Set-Cookie": clear });
-      return json(502, { error: "github" }, { "Set-Cookie": clear });
+      return failed();
     }
     if (blocked.has(name)) return redirect("/?blocked=1", [clear, clearCookie(SESSION_COOKIE, SESSION_PATH)]);
 

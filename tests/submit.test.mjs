@@ -236,8 +236,131 @@ test("retrying a stuck newCan rates the carried can instead of minting a -2 dupl
   const cans = state.prDiff(fresh.number).map((d) => d.path).filter((p) => p.startsWith("data/cans/"));
   assert.deepEqual(cans, [`data/cans/${id}.json`], "exactly one can file, no -2 copy");
   assert.equal(JSON.parse(state.file(fresh.head.ref, `data/cans/${id}.json`)).brand, "La Costeña", "the carried file is kept as it was");
-  assert.equal(state.file(fresh.head.ref, BF), line(a.entry) + line(b.entry));
+  // Same scores, notes and tasted as the carried line: not appended twice; the carried ts comes back.
+  assert.deepEqual(b.entry, a.entry);
+  assert.equal(state.file(fresh.head.ref, BF), line(a.entry));
   assertCheckPasses(state, fresh.number, now());
+});
+
+test("retrying a stuck rating whose carried line is identical returns that line's ts and adds no duplicate", async () => {
+  const { state, run, tick, now } = setup();
+  const body = { type: "rate", can: "ortega", s: { flavor: 4, doctor: null }, notes: "pretty good", tasted: "2026-12-09" };
+  const a = await run("beanfriend", body);
+  const first = state.prs[0];
+  state.setStatus(first.head.sha, { context: "validate", state: "failure", description: "something went sideways" });
+  tick(90);
+  const b = await run("beanfriend", body);
+  assert.equal(first.state, "closed");
+  const fresh = state.prs[1];
+  assert.deepEqual(b.entry, a.entry, "the carried entry, ts included");
+  assert.deepEqual(b.pr, { number: fresh.number, url: fresh.html_url });
+  assert.equal(state.file(fresh.head.ref, BF), line(a.entry));
+  assertCheckPasses(state, fresh.number, now());
+
+  // The page clears a pending entry once beans.json has a line by, can and ts >= its ts.
+  state.setStatus(fresh.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
+  const merged = JSON.parse(state.file("main", BF).trim());
+  assert.ok(merged.can === b.entry.can && merged.ts >= b.entry.ts);
+
+  // Different content is a real new rating and is appended.
+  tick(30);
+  const c = await run("beanfriend", { ...body, notes: "pretty good, again" });
+  assert.notEqual(c.entry.ts, a.entry.ts);
+  assert.equal(state.file(state.prs[2].head.ref, BF), line(a.entry) + line(c.entry));
+});
+
+test("resending a rating already on the open PR (the page gave up waiting) adds no commit", async () => {
+  const { state, run, tick } = setup();
+  const body = { type: "rate", can: "ortega", s: { flavor: 4 } };
+  const a = await run("beanfriend", body);
+  const pr = state.prs[0];
+  const commits = state.commitsOn(pr.number).length;
+  tick(40);
+  const b = await run("beanfriend", body);
+  assert.deepEqual(b, { entry: a.entry, pr: { number: pr.number, url: pr.html_url } });
+  assert.equal(state.commitsOn(pr.number).length, commits);
+  assert.equal(state.file(pr.head.ref, BF), line(a.entry));
+});
+
+test("a newCan matching a can already on main rates that can and leaves its file alone", async () => {
+  const { state, run, now } = setup();
+  const before = state.file("main", "data/cans/ortega.json");
+  const r = await run("beanfriend", { type: "rate", newCan: { brand: " ortega", product: "Fat  Free Refried BEANS", price: 9.99, addedBy: "beanfriend" }, s: { flavor: 3 } });
+  assert.equal(r.entry.can, "ortega");
+  assert.equal(r.canId, "ortega");
+  const pr = state.prs[0];
+  assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [BF], "no can file added or changed");
+  assert.equal(state.file(pr.head.ref, "data/cans/ortega.json"), before);
+  assert.equal(pr.title, "@beanfriend rates Ortega Fat Free Refried Beans: 3.00");
+  assertCheckPasses(state, pr.number, now());
+});
+
+test("when auto-merge can't be enabled the rating still saves: 201, autoMerge false, and the next write enables it", async () => {
+  const { state, call, now } = setup();
+  state.allowAutoMerge = false; // Steven's pause valve: "Allow auto-merge" turned off
+  const r = await call("beanfriend", "POST", "/api/ratings", { can: "ortega", s: { flavor: 4 } });
+  assert.equal(r.status, 201);
+  const body = await r.json();
+  assert.equal(state.prs.length, 1);
+  const pr = state.prs[0];
+  assert.equal(pr.state, "open");
+  assert.equal(pr.auto_merge, null);
+  assert.equal(body.autoMerge, false);
+  assert.deepEqual(body.pr, { number: pr.number, url: pr.html_url });
+  assert.equal(body.entry.can, "ortega");
+  assertCheckPasses(state, pr.number, now());
+
+  state.allowAutoMerge = true;
+  const r2 = await call("beanfriend", "POST", "/api/ratings", { can: "amys-trad", s: { flavor: 2 } });
+  assert.equal(r2.status, 201);
+  const body2 = await r2.json();
+  assert.equal(body2.autoMerge, undefined);
+  assert.equal(state.prs.length, 1, "added to the same PR");
+  assert.equal(pr.auto_merge?.merge_method, "squash", "the next submission turned auto-merge on");
+});
+
+test("saving facts or weights that change nothing is a 400 unchanged, with no branch or PR", async () => {
+  const { state, call } = setup();
+  const ortega = JSON.parse(SEED["data/cans/ortega.json"]);
+  const { id: _i, addedBy: _b, addedAt: _a, ...facts } = ortega;
+  const same = await call("spxrogers", "PUT", "/api/cans/ortega", { facts: { ...facts, brand: "Ortega" } });
+  assert.equal(same.status, 400);
+  assert.deepEqual(await same.json(), { error: "unchanged", details: ["Nothing changed."] });
+  const official = JSON.parse(SEED["data/weights.json"]);
+  const w = await call("spxrogers", "PUT", "/api/weights", official);
+  assert.equal(w.status, 400);
+  assert.deepEqual(await w.json(), { error: "unchanged", details: ["Nothing changed."] });
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+  assert.equal(state.prs.length, 0);
+});
+
+test("weights moved back to main's values on the open PR: the revert is committed and the now-empty PR is closed", async () => {
+  const { state, call } = setup();
+  const official = JSON.parse(SEED["data/weights.json"]);
+  const changed = await call("spxrogers", "PUT", "/api/weights", { ...official, doctor: 0 });
+  assert.equal(changed.status, 201);
+  const pr = state.prs[0];
+  const back = await call("spxrogers", "PUT", "/api/weights", official);
+  assert.equal(back.status, 201);
+  const body = await back.json();
+  assert.equal(body.closed, true);
+  assert.equal(pr.state, "closed");
+  assert.equal(pr.merged, false);
+  assert.equal(state.file(pr.head.ref, "data/weights.json"), SEED["data/weights.json"]);
+  assert.match(pr.comments[0].body, /nothing left to change/i);
+  // Saving the same weights again is now a no-op against main.
+  const again = await call("spxrogers", "PUT", "/api/weights", official);
+  assert.equal(again.status, 400);
+});
+
+test("a file GitHub won't inline (over 1 MB, encoding none) fails the write instead of reading as empty", async () => {
+  const lines = [{ ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 2 } }];
+  const { state, call } = setup({ [BF]: lines.map(line).join("") }, { largePaths: [BF] });
+  const r = await call("beanfriend", "POST", "/api/ratings", { can: "amys-trad", s: { flavor: 3 } });
+  assert.equal(r.status, 502);
+  assert.deepEqual(await r.json(), { error: "github" });
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+  assert.equal(state.prs.length, 0);
 });
 
 test("a second newCan with a different product still gets its own id", async () => {
@@ -288,25 +411,42 @@ test("non-owner editCan / weights / remove / block returns 403", async () => {
   assert.deepEqual([...state.branches.keys()], ["main"]);
 });
 
-test("owner remove deletes exactly that line from the other user's file", async () => {
+test("owner remove drops every line that person has for the can, so no older rating comes back", async () => {
   const lines = [
     { ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 2 } },
+    { ts: "2026-12-05T10:30:00Z", can: "amys-trad", s: { flavor: 3 } },
     { ts: "2026-12-05T11:00:00Z", can: "ortega", s: { flavor: 1 }, notes: "spam spam spam" },
-    { ts: "2026-12-05T12:00:00Z", can: "amys-trad", s: { flavor: 3 } },
+    { ts: "2026-12-05T12:00:00Z", can: "heb-charro", s: { flavor: 4 } },
   ];
   const { state, call, now } = setup({ [BF]: lines.map(line).join("") });
+  // The page shows (and removes by) the newest line; the older ortega line must not be promoted.
   const r = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "BeanFriend", ts: "2026-12-05T11:00:00Z" });
   assert.equal(r.status, 201);
   const pr = state.prs[0];
   assert.equal(pr.head.ref, "rating/spxrogers/2026-12-09T120000Z");
-  assert.equal(pr.title, "Remove @beanfriend's 2026-12-05T11:00:00Z entry");
-  assert.equal(state.file(pr.head.ref, BF), line(lines[0]) + line(lines[2]));
+  assert.equal(pr.title, "Remove @beanfriend's rating of Ortega Fat Free Refried Beans (2 lines)");
+  const after = state.file(pr.head.ref, BF);
+  assert.equal(after, line(lines[1]) + line(lines[3]), "other cans untouched, in order");
+  assert.ok(!after.split("\n").some((l) => l && JSON.parse(l).can === "ortega"), "no ortega lines left");
   assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [BF]);
   assertCheckPasses(state, pr.number, now());
 
   const missing = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "beanfriend", ts: "2026-12-05T11:00:00Z" });
   assert.equal(missing.status, 404);
   assert.deepEqual(await missing.json(), { error: "not-found" });
+});
+
+test("owner remove of a person's only can leaves their file empty and still passes the check", async () => {
+  const lines = [
+    { ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 2 } },
+    { ts: "2026-12-05T11:00:00Z", can: "ortega", s: { flavor: 1 } },
+  ];
+  const { state, call, now } = setup({ [BF]: lines.map(line).join("") });
+  const r = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "beanfriend", ts: "2026-12-05T10:00:00Z" });
+  assert.equal(r.status, 201);
+  const pr = state.prs[0];
+  assert.equal(state.file(pr.head.ref, BF), "");
+  assertCheckPasses(state, pr.number, now());
 });
 
 test("cross-origin POST returns 403; text/plain body returns 415", async () => {

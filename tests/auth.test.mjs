@@ -66,13 +66,29 @@ test("return=//evil.com becomes /", async () => {
   }
 });
 
-test("callback with mismatched state returns 400 and sets no session", async () => {
+// User-facing sign-in failures go back to the page, which shows a toast, instead of a JSON body.
+function assertSigninFailed(r, what) {
+  assert.equal(r.status, 302, what);
+  assert.equal(r.headers.get("location"), "/?signin=failed", what);
+  assert.equal(cookieVal(r, "ri_session"), undefined, what);
+  assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/, what);
+}
+
+test("callback with mismatched state redirects to /?signin=failed and sets no session", async () => {
   const h = handler();
   const { state } = await startLogin(h);
-  const r = await callback(h, state + "x", state);
-  assert.equal(r.status, 400);
-  assert.equal(cookieVal(r, "ri_session"), undefined);
-  assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
+  assertSigninFailed(await callback(h, state + "x", state), "mismatch");
+});
+
+test("cancelling on GitHub (error=access_denied, no code) or a missing state cookie redirects to /?signin=failed", async () => {
+  const h = handler();
+  const { state } = await startLogin(h);
+  const denied = await h.fetch(req(`/api/auth/callback?error=access_denied&error_description=denied&state=${encodeURIComponent(state)}`, { headers: { cookie: `ri_state=${state}` } }));
+  assertSigninFailed(denied, "access_denied");
+  const noCookie = await h.fetch(req(`/api/auth/callback?code=abc&state=${encodeURIComponent(state)}`));
+  assertSigninFailed(noCookie, "no state cookie");
+  const noState = await h.fetch(req("/api/auth/callback?code=abc", { headers: { cookie: `ri_state=${state}` } }));
+  assertSigninFailed(noState, "no state param");
 });
 
 test("callback sets ri_session, redirects to /#add, and the session verifies as login spxrogers", async () => {
@@ -98,33 +114,35 @@ test("callback for a blocked login redirects to /?blocked=1 with no session", as
   assert.match(setCookies(r).join("\n"), /ri_session=x;.*Max-Age=0/);
 });
 
-test("blocked.json problems fail closed: 404, 500, installation 404, bad JSON, non-array", async () => {
-  const cases = [
-    [{ blockedStatus: 404 }, 502, "github"],
-    [{ blockedStatus: 500 }, 502, "github"],
-    [{ installStatus: 404 }, 502, "github"],
-    [{ blockedRaw: "{nope" }, 500, "config"],
-    [{ blockedRaw: '{"a":1}' }, 500, "config"],
-  ];
-  for (const [o, status, error] of cases) {
+test("blocked.json problems fail closed: GitHub failures go to /?signin=failed, bad contents are a 500 config", async () => {
+  for (const o of [{ blockedStatus: 404 }, { blockedStatus: 500 }, { installStatus: 404 }]) {
+    const h = handler(o);
+    const { state } = await startLogin(h);
+    assertSigninFailed(await callback(h, state), JSON.stringify(o));
+  }
+  for (const o of [{ blockedRaw: "{nope" }, { blockedRaw: '{"a":1}' }]) {
     const h = handler(o);
     const { state } = await startLogin(h);
     const r = await callback(h, state);
-    assert.equal(r.status, status, JSON.stringify(o));
-    assert.deepEqual(await r.json(), { error });
+    assert.equal(r.status, 500, JSON.stringify(o));
+    assert.deepEqual(await r.json(), { error: "config" });
     assert.equal(cookieVal(r, "ri_session"), undefined);
     assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
   }
+});
+
+test("a network failure talking to GitHub during sign-in redirects to /?signin=failed", async () => {
+  const f = async (url) => { if (url === "https://github.com/login/oauth/access_token") throw new TypeError("fetch failed"); throw new Error("unexpected " + url); };
+  const h = createHandler({ env, fetch: f, now: () => NOW });
+  const { state } = await startLogin(h);
+  assertSigninFailed(await callback(h, state), "network");
 });
 
 test("oauth failures: no access_token, failing /user, bad login", async () => {
   for (const o of [{ tokenBody: { error: "bad_verification_code" } }, { userStatus: 401 }, { login: "-bad_login!" }]) {
     const h = handler(o);
     const { state } = await startLogin(h);
-    const r = await callback(h, state);
-    assert.equal(r.status, 400, JSON.stringify(o));
-    assert.equal(cookieVal(r, "ri_session"), undefined);
-    assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
+    assertSigninFailed(await callback(h, state), JSON.stringify(o));
   }
 });
 

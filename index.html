@@ -837,7 +837,7 @@ function raterItem(r){
     h("small",{class:"rt"},r.tasted?"tasted "+r.tasted:"rated "+r.ts.slice(0,10)));
   if(me.isOwner&&!r.pending){
     const act=h("div",{class:"ract"}),rm=h("button",{type:"button",class:"linkbtn danger"},"Remove");
-    rm.onclick=()=>confirmInline(act,`Remove @${r.by}'s rating?`,"Yes, remove",()=>moderate({action:"remove",who:r.by,ts:r.ts},`Removed. @${r.by}'s rating drops off once the PR merges.`));
+    rm.onclick=()=>confirmInline(act,`Remove @${r.by}'s rating of this can, older ones included?`,"Yes, remove",()=>moderate({action:"remove",who:r.by,ts:r.ts},`Removed. @${r.by}'s rating of this can drops off once the PR merges.`));
     act.append(rm);
     if(r.by!==me.login){
       const bl=h("button",{type:"button",class:"linkbtn danger"},`Block @${r.by}`);
@@ -1066,7 +1066,9 @@ async function submitRating(body,fallback){
   if(fallback)pending=pending.filter(x=>x!==fallback);
   addPending(r.json,body);
   closeSheet();render();
-  toast(body.newCan?"On the stove! Your can lands once its PR merges.":"On the stove! Your rating lands once its PR merges.",true);
+  /* autoMerge false: saved as a PR, but merging is switched off for now. */
+  if(r.json?.autoMerge===false)toast(body.newCan?"Saved. Your can is queued and lands once merging is back on.":"Saved. Your rating is queued and lands once merging is back on.",true);
+  else toast(body.newCan?"On the stove! Your can lands once its PR merges.":"On the stove! Your rating lands once its PR merges.",true);
   return true;
 }
 async function done(){
@@ -1108,12 +1110,18 @@ async function moderate(body,msg){
   const r=await send("POST","/api/moderate",body);
   toast(r.ok?msg:errText(r.json),true);
 }
+/* What each can's facts were last saved as this visit (else what beans.json says), so an unchanged Save sends nothing. */
+const savedFacts=new Map();
+const factVal=v=>v===undefined||v===null?"":typeof v==="string"?v.trim():v;
 async function saveFacts(id){
   if(writing)return;
   const {f,bad}=readFacts("ef-",true);
   if(bad)return toast(`${bad} has to be a number, 0 or more.`,true);
   if(!f.brand||!f.product)return toast("Brand and product can't be blank.",true);
+  const was=savedFacts.get(id)||sheetCan(id)||{};
+  if(Object.keys(f).every(k=>f[k]===factVal(was[k])))return toast("Nothing changed.");
   const r=await send("PUT","/api/cans/"+encodeURIComponent(id),{facts:f});
+  if(r.ok)savedFacts.set(id,f);
   toast(r.ok?"Facts saved. They land once the PR merges.":errText(r.json),true);
 }
 
@@ -1195,11 +1203,15 @@ $(".modes").addEventListener("keydown",e=>{
 
 /* Sliders re-rank for whoever moves them. Steven's also save the official weights: one PUT once they
    have been still for 1.5 s. The official weights in memory only change when a rebuilt beans.json arrives. */
-let wTimer=null;
+/* savedW: the weights last saved this visit (null: the official ones). Settling back on them sends nothing. */
+let wTimer=null,savedW=null;
 async function saveOfficialWeights(){
   wTimer=null;
   if(writing){wTimer=setTimeout(saveOfficialWeights,1500);return}
-  const r=await send("PUT","/api/weights",{...weights()});
+  const w={...weights()},was=savedW||officialWeights();
+  if(CAT_KEYS.every(k=>w[k]===was[k]))return;
+  const r=await send("PUT","/api/weights",w);
+  if(r.ok)savedW=w;
   toast(r.ok?"Official weights saved. The podium follows once the PR merges.":errText(r.json),true);
 }
 $("#weights").addEventListener("input",e=>{const k=e.target.dataset.w;if(!k)return;
@@ -1316,6 +1328,12 @@ $("#signin").href=loginUrl();
 if(new URLSearchParams(location.search).get("blocked")==="1"){
   toast("This is Steven's bean list. Look, don't touch.",true);
   const u=new URL(location.href);u.searchParams.delete("blocked");
+  history.replaceState(history.state,"",u);
+  $("#signin").href=loginUrl();
+}
+if(new URLSearchParams(location.search).get("signin")==="failed"){
+  toast("Sign-in didn't work. Try again.",true);
+  const u=new URL(location.href);u.searchParams.delete("signin");
   history.replaceState(history.state,"",u);
   $("#signin").href=loginUrl();
 }

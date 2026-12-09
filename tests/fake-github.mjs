@@ -25,6 +25,7 @@ export function createFakeGitHub(seedFiles, {
   requiredContexts = ["validate"],
   defaultBranch = "main",
   deleteBranchOnMerge = false, // like the repo setting "Automatically delete head branches"
+  largePaths = [], // paths served the way GitHub serves files over 1 MB: encoding "none", empty content
 } = {}) {
   const commits = new Map(); // sha -> { files: Map<path,text>, parent, message, path }
   const branches = new Map(); // name -> commit sha
@@ -131,6 +132,12 @@ export function createFakeGitHub(seedFiles, {
       const files = filesAt(sha);
       if (files.has(path)) {
         const text = files.get(path);
+        if (largePaths.includes(path)) {
+          return reply(200, {
+            type: "file", encoding: "none", name: path.split("/").pop(), path,
+            size: Buffer.byteLength(text), sha: blobSha(text), content: "",
+          });
+        }
         return reply(200, {
           type: "file", encoding: "base64", name: path.split("/").pop(), path,
           size: Buffer.byteLength(text), sha: blobSha(text), content: wrap64(text),
@@ -280,6 +287,7 @@ export function createFakeGitHub(seedFiles, {
       const fail = (message) => reply(200, { data: { enablePullRequestAutoMerge: null }, errors: [{ message }] });
       if (!pr) return fail(`Could not resolve to a node with the global id of '${body.variables?.pullRequestId}'`);
       if (pr.state !== "open") return fail("Pull request is closed");
+      if (!state.allowAutoMerge) return fail("Pull request Auto merge is not allowed for this repository");
       if (isClean(pr)) return fail("Pull request Pull request is in clean status");
       pr.auto_merge = { merge_method: "squash", enabled_by: { login: botLogin } };
       return reply(200, { data: { enablePullRequestAutoMerge: { pullRequest: { number: pr.number } } } });
@@ -288,6 +296,7 @@ export function createFakeGitHub(seedFiles, {
 
   const state = {
     branches, prs, calls: [],
+    allowAutoMerge: true, // the repo setting "Allow auto-merge"
     intercept: null, // optional (method, path) => void, run before each request is handled
     file: (ref, path) => filesAt(resolve(ref)).get(path),
     tree: (ref) => Object.fromEntries(filesAt(resolve(ref))),

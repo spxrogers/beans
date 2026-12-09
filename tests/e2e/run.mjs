@@ -251,6 +251,16 @@ const CHECKS = [
     await clean(page, "blocked toast");
   }],
 
+  ["?signin=failed shows the toast and drops the flag from the URL", async (kind) => {
+    const page = await openPage(browser, VIEWPORTS[kind], "/?signin=failed&view=community");
+    await page.waitForSelector("#toast.on");
+    expect(await toastText(page) === "Sign-in didn't work. Try again.", `toast says ${await toastText(page)}`);
+    const u = new URL(page.url());
+    expect(!u.searchParams.has("signin") && u.searchParams.get("view") === "community", `URL is ${page.url()}`);
+    expect(!(await page.getAttribute("#signin", "href")).includes("signin%3Dfailed"), "sign-in link would come back to the failure");
+    await clean(page, "sign-in failed toast");
+  }],
+
   ["community CSV export", async (kind) => {
     const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
     const rows = parseCsv(await exportCsv(page, kind));
@@ -475,6 +485,53 @@ const CHECKS = [
     expect(puts().length === 1, `${puts().length} PUT /api/weights after settling`);
     expect(JSON.stringify(puts()[0].body) === JSON.stringify({ flavor: 3, seasoning: 2, texture: 1, finish: 2, doctor: 1 }), `PUT body ${JSON.stringify(puts()[0].body)}`);
     await clean(page, "owner weights saved");
+  }],
+
+  ["owner saves with nothing changed: facts say Nothing changed, weights send nothing", async (kind) => {
+    api().me = "spxrogers";
+    const page = await openPage(browser, VIEWPORTS[kind], "/");
+    await openCan(page, kind, "ortega");
+    await page.click("#btnFacts");
+    await page.waitForSelector("#toast.on");
+    expect(await toastText(page) === "Nothing changed.", `toast says ${await toastText(page)}`);
+    const facts = () => api().requests.filter((r) => r.method === "PUT" && r.path.startsWith("/api/cans/"));
+    expect(facts().length === 0, `PUT sent for unchanged facts: ${JSON.stringify(facts())}`);
+    // A real edit is sent, and saving that again is a no-op too.
+    await page.fill("#ef-store", "H-E-B");
+    await page.click("#btnFacts");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Facts saved"));
+    expect(facts().length === 1, `${facts().length} PUTs after an edit`);
+    await page.click("#btnFacts");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Nothing changed.");
+    expect(facts().length === 1, `${facts().length} PUTs after saving the same edit again`);
+    await clean(page, "owner facts unchanged");
+    await page.keyboard.press("Escape");
+
+    await page.click('.tabs [data-tab="weights"]');
+    await page.locator("#w-texture").fill("0");
+    await sleep(300);
+    await page.locator("#w-texture").fill("2");
+    await sleep(2200);
+    const puts = api().requests.filter((r) => r.method === "PUT" && r.path === "/api/weights");
+    expect(puts.length === 0, `PUT /api/weights sent for the saved weights: ${JSON.stringify(puts)}`);
+    await clean(page, "owner weights unchanged");
+  }],
+
+  ["a rating saved while auto-merge is off still shows as pending", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    api().responses["POST /api/ratings"] = {
+      status: 201,
+      body: { pr: { number: 7, url: "https://github.com/example/beans/pull/7" }, entry: { ts: "2026-12-09T12:00:00Z", can: "ortega", s: { flavor: 4 } }, autoMerge: false },
+    };
+    await openCan(page, kind, "ortega");
+    await pip(page, "flavor", 4);
+    await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    await page.waitForSelector(badgeSel(kind, "ortega"));
+    expect(norm(await page.textContent(badgeSel(kind, "ortega"))) === "pending · refrying", "badge");
+    expect((await toastText(page)).includes("Saved"), `toast says ${await toastText(page)}`);
+    await clean(page, "saved without auto-merge");
   }],
 
   ["new can from the add sheet posts newCan and shows as pending", async (kind) => {
