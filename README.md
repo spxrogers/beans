@@ -2,7 +2,7 @@
 
 **Refried Index**: a leaderboard for canned refried beans, ranked by a weighted 1–5 taste score. Fiesta theme, plus a dancing bean.
 
-**Live: https://beans.spxrogers.com**
+**Live at https://beans.spxrogers.com** (once launched; see [docs/setup.md](docs/setup.md)).
 
 ![Desktop](docs/design/fiesta-desktop.png)
 

@@ -1,6 +1,6 @@
 # CLAUDE.md: Refried Index
 
-This repo started as a handover from a Claude chat session. It deploys to Vercel at https://beans.spxrogers.com, with community ratings; launch steps are in `docs/setup.md`.
+This repo started as a handover from a Claude chat session. It is set up to deploy to Vercel at https://beans.spxrogers.com, with community ratings; launch steps are in `docs/setup.md`.
 
 ## What it is
 
@@ -22,7 +22,7 @@ A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1
 - **Keep the Fiesta theme** (papel picado header, lotería-card podium, Talavera accents, Alfa Slab One + Karla). This direction was picked from five alternatives (see `docs/design/variants/`), so don't drift toward a generic dashboard look.
 - **Keep the dancing bean.** He's used for the loading state, the submit overlay ("Refrying…") and the empty state. The inline copy is in `<template id="beanTpl">`, and the standalone file is `assets/bean-spinner.svg`. The owner calls him "perfect", so don't redesign him.
 - Desktop (above 800px) shows a **read-only** table: clicking a row opens the sheet as a dialog. Mobile (800px and below) shows a card list, a full-screen scoring sheet, and a fixed "Add a can" button.
-- Community notes show to every visitor, so data must never reach the DOM as markup. Data goes in through `h()` (text nodes and `setAttribute`). `esc()` is only for values interpolated into the few remaining constant HTML template strings, ids included. Never put data into `innerHTML`.
+- Community notes show to every visitor, so data must never reach the DOM as markup. Data goes in through `h()` (text nodes and `setAttribute`). `esc()` is only for values interpolated into the few remaining constant HTML template strings. Ids are data too and go through `h()`. Never put data into `innerHTML`.
 - Respect `prefers-reduced-motion`.
 - **Secrets never go in git or the page.** They live only in Vercel env vars. The user's GitHub token is thrown away right after `GET /user`; the session cookie holds only `{login, exp}`, HMAC-signed.
 
@@ -33,6 +33,9 @@ A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1
   - Sign-in: `GET /api/auth/login`, `GET /api/auth/callback`, `POST /api/auth/logout`, `GET /api/me`.
   - Writes (signed in, same-origin JSON): `POST /api/ratings`, `POST /api/ratings/retract`. Owner only: `PUT /api/cans/:id`, `PUT /api/weights`, `POST /api/moderate`. `GET /api/ratings/pending` reports on your open PR.
   - Every write validates, then commits as the GitHub App's bot to a branch `rating/<login>/<ts>`, opens a PR (or adds to the person's open bot PR), and turns on auto-merge. A stuck PR is closed and its still-valid lines are carried into a fresh one.
+  - Write responses: `201 {pr, entry?, canId?}`. `autoMerge: false` is added when the PR exists but GitHub refused auto-merge (for example while "Allow auto-merge" is off); the rating is saved and the next submission tries again. `closed: true` means the change put everything back as it is on `main`, so the open PR was closed. `400 {"error":"unchanged","details":["Nothing changed."]}` means the change (facts or weights) would change nothing.
+  - Owner "remove" drops every line that person has for the can of the given line, so their older rating isn't promoted. A retried rating identical to one already pending on the branch isn't appended twice; its ts comes back. A `newCan` with the brand and product of a can already on `main` rates that can.
+  - Sign-in failures a person can retry (cancelled on GitHub, bad state, GitHub errors) redirect to `/?signin=failed`; a missing env var is `500 {"error":"config"}`.
   - Env vars it reads are listed in `docs/setup.md`.
 - **Checks (`.github/workflows/validate.yml`, `.github/scripts/validate-pr.mjs`):** workflow `validate`, on `pull_request_target`. It never checks out or runs PR code: only the base branch is checked out, and PR files are read through git and parsed as text. It posts the commit status `validate`, which the `main` ruleset requires. A data PR passes if it touches exactly one `data/ratings/<login>.jsonl` (plus new can files), is attributed to the right login, only appends, has valid lines, and stays within the limits. Anything outside `data/` is never auto-merged. It needs repo variables `BOT_LOGIN` and `OWNER_LOGIN`.
 - **Page:** loads `/data/beans.json`, shows pending submissions from `localStorage` until they appear in the data, and polls for them. `localStorage` holds only the sort choice, the visitor's own weight tweaks and pending submissions. A signed-in user can rate; the owner can also edit facts, set weights, remove entries and block logins.
@@ -73,7 +76,7 @@ On Node 22, use `node --test` with no directory argument; `node --test tests/` f
 
 ## Known issues and suggested next steps
 
-Rough priority order. (Done: Vercel deploy, import/merge, shared data, desktop table truncation, which went away when the table became read-only.)
+Rough priority order. (Done: import/merge, shared data, desktop table truncation, which went away when the table became read-only.)
 
 1. **Mobile footer on notched phones.** The footer clears the fixed "Add a can" button at 96px of bottom padding, but that doesn't include `env(safe-area-inset-bottom)`, so on a phone with a home-indicator inset the last line can sit under the button. Add the inset to `.wrap`'s mobile bottom padding.
 2. **Faster rating flow.** The owner's real workflow is snap a photo of the can, then give five numbers. Ideas: a "quick rate" mode that shows just the five pips, defaults to today's date, and leaves facts optional.

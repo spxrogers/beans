@@ -35,7 +35,16 @@ GitHub: Settings, Developer settings, GitHub Apps, New GitHub App.
 | Expire user authorization tokens | on |
 | Request user authorization (OAuth) during installation | off |
 | Webhook, Active | off (untick it; no webhook URL needed) |
-| Where can this GitHub App be installed | Only on this account |
+| Where can this GitHub App be installed | **Any account** |
+
+**Why "Any account".** GitHub only lets members of the owning account
+*authorize* a private App, so with "Only on this account" nobody but you could
+sign in. "Any account" makes the App public, which is what lets anyone with a
+GitHub account sign in. It does not give anyone access to `spxrogers/beans`.
+Someone could install the App on their own repos, but those installs do
+nothing: the server only ever asks GitHub for the installation on `DATA_REPO`
+(`GET /repos/spxrogers/beans/installation` in `lib/github.mjs`) and only
+mints tokens for that one.
 
 Repository permissions (everything else stays "No access"):
 
@@ -134,8 +143,21 @@ Notes:
 ### Check the read side on the branch preview
 
 `main` doesn't have `vercel.json`, `scripts/` or `api/` until step 4, so don't
-expect a working production site yet. Instead, open the **Preview** deployment
-of the working branch: Vercel gives each branch a stable alias like
+expect a working production site yet. Instead, check a **Preview** deployment
+of the working branch.
+
+When you import the project, Vercel builds only the production branch. A
+branch that was already pushed gets no preview until something starts one, so
+do one of these first:
+
+- push any new commit to the working branch (an empty one is fine:
+  `git commit --allow-empty -m "Preview" && git push`), or
+- in the Vercel dashboard, start a deployment of the branch by hand: on the
+  project's Deployments page, use the option to create a new deployment and
+  give it the working branch's name (at the time of writing it is "Create
+  Deployment" in the menu at the top right; the label may differ).
+
+Then open that Preview: Vercel gives each branch a stable alias like
 `https://<project>-git-<branch>-<scope>.vercel.app` (also linked from the
 branch's commit or PR on GitHub). The board should load with the five cans, the
 spx view by default, and no console errors. Sign-in is **not** expected to work
@@ -208,6 +230,35 @@ On the **first** bot PR, also confirm:
   be exactly `<app-slug>[bot]` in both the repo variable (step 2) and Vercel
   (step 3). Read the status description on the PR for the reason.
 
+### Sign in from a second GitHub account (required)
+
+This proves that people other than you can sign in, which is the point of the
+site. Use any second GitHub account. It doesn't need to be 7 days old or ever
+open a PR; only writes check account age.
+
+1. Open a private (incognito) window, go to `https://<project>.vercel.app`, and
+   use "Sign in with GitHub" with the second account. GitHub asks that account
+   to authorize the App; approve it.
+2. You land back on the page signed in as that login.
+3. In the same window open `https://<project>.vercel.app/api/me`. It must show
+   `{"login":"<second-login>","isOwner":false}`.
+
+If GitHub refuses to authorize the App for that account, the App is still
+private: set "Where can this GitHub App be installed" to **Any account**
+(step 1, App settings, Advanced, "Make public"). If you land on the page with
+"Sign-in didn't work. Try again.", the sign-in itself failed; try once more,
+then check the callback URL and `SITE_ORIGIN`.
+
+### Pause and resume merging once
+
+1. Settings, General, turn off **Allow auto-merge**.
+2. Rate a can on the site. It must still say it saved ("Saved. Your rating is
+   queued and lands once merging is back on.") and show the pending badge. A
+   bot PR opens and `validate` goes green, but the PR does **not** merge.
+3. Turn **Allow auto-merge** back on. Rate one more can: that adds to the same
+   open PR, turns auto-merge on, and the PR merges with both ratings. (Or merge
+   the waiting PR by hand, squash, once `validate` is green.)
+
 ### Fork-style PR from a second account (optional)
 
 If you have a second GitHub account that is at least 7 days old, test the
@@ -242,8 +293,16 @@ if the bot PRs merge normally.
 
 ## 7. Safety valves
 
-- **Pause submissions:** Settings, General, turn off **Allow auto-merge**.
-  Bot PRs still open, but nothing merges until you turn it back on.
+- **Pause merging:** Settings, General, turn off **Allow auto-merge**. Ratings
+  still save: each one lands in the person's bot PR, the page shows it as
+  pending and says it lands once merging is back on, and `validate` still runs.
+  Nothing merges until you turn it back on. After that, each person's next
+  submission turns auto-merge on for their open PR, or you can merge the
+  waiting PRs by hand (squash) once `validate` is green. A hand-made PR from a
+  fork also waits: its `validate` run goes green but the workflow run shows an
+  error, because it can't turn auto-merge on. Re-run it once merging is back
+  on. To stop people signing in at all, roll back or take the site down
+  instead.
 - **Roll back the site:** Vercel project, Deployments, pick the previous good
   deployment, **Instant Rollback**.
 - **Bad data:** `git revert` the offending commit(s) on `main` (a PR with your
@@ -251,8 +310,9 @@ if the bot PRs merge normally.
   replace a working site: a failing build leaves the last good deployment
   serving.
 - **Block a spammer:** sign in as `spxrogers`, open a can, and in the raters list
-  use **Remove** on a single rating, or **Block @login** to ignore that person
-  entirely. Each opens a bot PR that merges itself. Or do it by hand with a PR
+  use **Remove** on a rating (it removes all of that person's lines for that
+  can, so an older rating of theirs can't come back), or **Block @login** to
+  ignore that person entirely. Each opens a bot PR that merges itself. Or do it by hand with a PR
   that adds the login (lowercase) to the JSON array in `data/blocked.json`, for
   example `["someone"]`. Blocked people can't sign in, and their entries
   stop counting. As the owner, your own PRs can also edit `data/cans/*`,
