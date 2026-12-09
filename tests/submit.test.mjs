@@ -1,0 +1,375 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { createFakeGitHub } from "./fake-github.mjs";
+import { createGitHub } from "../lib/github.mjs";
+import { submit, pendingStatus } from "../lib/submit.mjs";
+import { createHandler } from "../api/index.mjs";
+import { signSession } from "../lib/session.mjs";
+import { validateChange } from "../lib/validate.mjs";
+
+const ROOT = path.resolve(new URL(".", import.meta.url).pathname, "..");
+function readTree(dir) {
+  const out = {};
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) Object.assign(out, readTree(rel));
+    else out[rel] = fs.readFileSync(path.join(ROOT, rel), "utf8");
+  }
+  return out;
+}
+const SEED = readTree("data");
+const SPX = "data/ratings/spxrogers.jsonl";
+const BF = "data/ratings/beanfriend.jsonl";
+const BOT = "refried-index[bot]";
+const REPO = "o/r";
+const SITE = "https://beans.example.com";
+const SECRET = "s".repeat(40);
+const T0 = Date.parse("2026-12-09T12:00:00Z");
+const USERS = {
+  spxrogers: "2011-04-01T00:00:00Z",
+  beanfriend: "2020-02-02T00:00:00Z",
+  ann: "2019-03-03T00:00:00Z",
+  newbie: "2026-12-07T00:00:00Z",
+};
+const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+const PEM = privateKey.export({ type: "pkcs8", format: "pem" });
+const line = (o) => JSON.stringify(o) + "\n";
+
+function setup(extraSeed = {}, opts = {}) {
+  let t = T0;
+  const now = () => new Date(t);
+  const tick = (seconds) => { t += seconds * 1000; };
+  const fake = createFakeGitHub({ ...SEED, ...extraSeed }, { botLogin: BOT, repo: REPO, users: USERS, ...opts });
+  const client = createGitHub({ appId: "1", privateKey: PEM, repo: REPO, fetch: fake.fetch, now });
+  const run = (login, change) =>
+    submit({ ...client, repo: REPO, base: "main", login, owner: "spxrogers", botLogin: BOT, now: now(), change });
+  const pending = (login) => pendingStatus({ gh: client.gh, repo: REPO, login, botLogin: BOT });
+  const env = {
+    GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: PEM, GITHUB_CLIENT_ID: "cid", GITHUB_CLIENT_SECRET: "csec",
+    SESSION_SECRET: SECRET, OWNER_LOGIN: "spxrogers", DATA_REPO: REPO, DATA_BRANCH: "main",
+    SITE_ORIGIN: SITE, BOT_LOGIN: BOT,
+  };
+  const handler = createHandler({ env, fetch: fake.fetch, now });
+  const call = (login, method, urlPath, body, { origin = SITE, type = "application/json" } = {}) => {
+    const headers = { origin, "content-type": type };
+    if (login) headers.cookie = `ri_session=${signSession({ login, exp: T0 / 1000 + 86400 * 30 }, SECRET)}`;
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
+    return handler.fetch(new Request(SITE + urlPath, init));
+  };
+  return { state: fake.state, fetch: fake.fetch, run, pending, call, tick, now };
+}
+
+// What the validate check (Task 6) would see: merge-base..head paths, main's current file as before.
+function checkPr(state, number, now) {
+  const files = state.prDiff(number).map((d) => ({
+    path: d.path,
+    status: d.main === undefined ? "added" : d.head === undefined ? "removed" : "modified",
+    before: d.main ?? null,
+    after: d.head ?? null,
+  }));
+  const pr = state.prs.find((p) => p.number === number);
+  const login = pr.head.ref.split("/")[1];
+  const canIds = new Set(Object.keys(state.tree("main")).filter((p) => p.startsWith("data/cans/")).map((p) => p.slice(10, -5)));
+  return validateChange({
+    files, login, owner: "spxrogers", now, canIds,
+    blocked: new Set(JSON.parse(state.file("main", "data/blocked.json"))),
+    accountCreatedAt: new Date(USERS[login]),
+  });
+}
+
+test("rate an existing can opens one PR on rating/spxrogers/…, appends one line, enables auto-merge", async () => {
+  const { state, run, now } = setup();
+  const r = await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4, seasoning: 3 }, notes: "better the second time" });
+
+  assert.equal(state.prs.length, 1);
+  const pr = state.prs[0];
+  assert.equal(pr.head.ref, "rating/spxrogers/2026-12-09T120000Z");
+  assert.equal(pr.base.ref, "main");
+  assert.equal(pr.user.login, BOT);
+  assert.equal(pr.title, "@spxrogers rates Ortega Fat Free Refried Beans: 3.60");
+  assert.equal(pr.body, "Submitted on the Refried Index by @spxrogers.\n\nRated-by: spxrogers");
+  assert.equal(pr.auto_merge?.merge_method, "squash");
+
+  const entry = { ts: "2026-12-09T12:00:00Z", can: "ortega", s: { flavor: 4, seasoning: 3 }, notes: "better the second time" };
+  assert.deepEqual(r, { entry, pr: { number: pr.number, url: pr.html_url } });
+  assert.equal(state.file(pr.head.ref, SPX), SEED[SPX] + line(entry));
+  assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [SPX]);
+  assert.equal(state.file("main", SPX), SEED[SPX], "main untouched until merge");
+  assert.ok(checkPr(state, pr.number, now()).ok);
+
+  state.setStatus(pr.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
+  assert.equal(pr.merged, true, "auto-merge fires once validate passes");
+  assert.equal(state.file("main", SPX), SEED[SPX] + line(entry));
+});
+
+test("second and third submissions append to the same open PR in order", async () => {
+  const { state, run, now } = setup();
+  const a = await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const b = await run("spxrogers", { type: "rate", can: "amys-trad", s: { texture: 2.5 }, notes: "still gummy" });
+  const c = await run("spxrogers", { type: "rate", can: "heb-charro", s: {}, notes: "still fantastic" });
+
+  assert.equal(state.prs.length, 1);
+  const pr = state.prs[0];
+  for (const r of [a, b, c]) assert.deepEqual(r.pr, { number: pr.number, url: pr.html_url });
+  // Same wall-clock second: each ts is bumped one second past the previous line.
+  assert.deepEqual([a, b, c].map((r) => r.entry.ts), ["2026-12-09T12:00:00Z", "2026-12-09T12:00:01Z", "2026-12-09T12:00:02Z"]);
+  assert.equal(state.file(pr.head.ref, SPX), SEED[SPX] + line(a.entry) + line(b.entry) + line(c.entry));
+  assert.deepEqual(state.commitsOn(pr.number).map((x) => x.message), [
+    "@spxrogers rates Ortega Fat Free Refried Beans: 4.00",
+    "@spxrogers rates Amy's Organic Traditional Refried Beans: 2.50",
+    "@spxrogers adds notes on H-E-B Texas Style Refried Charro Beans",
+  ]);
+  assert.equal(pr.title, "@spxrogers rates Ortega Fat Free Refried Beans: 4.00");
+  assert.ok(checkPr(state, pr.number, now()).ok);
+  assert.deepEqual([...state.branches.keys()].sort(), ["main", "rating/spxrogers/2026-12-09T120000Z"]);
+});
+
+test("new can creates data/cans/<slug>.json with addedBy and the rating points to it", async () => {
+  const { state, run, now } = setup();
+  const r = await run("beanfriend", {
+    type: "rate", newCan: { brand: "La Costeña", product: "Refried Pinto Beans", beanType: "Pinto", addedBy: "spxrogers", id: "x" },
+    s: { flavor: 4, finish: 3 },
+  });
+  const id = "la-coste-a-refried-pinto-beans";
+  assert.equal(r.canId, id);
+  assert.equal(r.entry.can, id);
+  const pr = state.prs[0];
+  assert.equal(pr.head.ref, "rating/beanfriend/2026-12-09T120000Z");
+  const can = JSON.parse(state.file(pr.head.ref, `data/cans/${id}.json`));
+  assert.deepEqual(can, {
+    id, brand: "La Costeña", product: "Refried Pinto Beans", beanType: "Pinto",
+    addedBy: "beanfriend", addedAt: "2026-12-09T12:00:00Z",
+  });
+  assert.equal(state.file(pr.head.ref, BF), line(r.entry));
+  assert.deepEqual(state.commitsOn(pr.number).map((x) => x.path), [`data/cans/${id}.json`, BF], "can file first");
+  assert.equal(pr.title, "@beanfriend rates La Costeña Refried Pinto Beans: 3.60");
+  assert.ok(checkPr(state, pr.number, now()).ok);
+});
+
+test("stuck PR (validate failure) is closed with a comment and valid lines are carried to a fresh PR", async () => {
+  const { state, run, tick, now } = setup();
+  const a = await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 2 } });
+  tick(6 * 86400);
+  const b = await run("beanfriend", { type: "rate", can: "amys-trad", s: { flavor: 3 } });
+  const first = state.prs[0];
+  assert.equal(state.file(first.head.ref, BF), line(a.entry) + line(b.entry));
+  state.setStatus(first.head.sha, { context: "validate", state: "failure", description: "data/ratings/beanfriend.jsonl line 1: ts is more than 7 days old" });
+
+  tick(2 * 86400); // line a is now 8 days old; line b is 2 days old
+  const c = await run("beanfriend", { type: "rate", can: "heb-charro", s: { flavor: 5 } });
+
+  assert.equal(state.prs.length, 2);
+  const fresh = state.prs[1];
+  assert.equal(first.state, "closed");
+  assert.equal(first.merged, false);
+  assert.equal(first.comments.length, 1);
+  assert.match(first.comments[0].body, /ts is more than 7 days old/);
+  assert.match(first.comments[0].body, new RegExp(`#${fresh.number}\\b`));
+
+  assert.equal(fresh.state, "open");
+  assert.equal(fresh.head.ref, `rating/beanfriend/${c.entry.ts.replaceAll(":", "")}`);
+  assert.equal(c.entry.ts, "2026-12-17T12:00:00Z");
+  assert.deepEqual(c.pr, { number: fresh.number, url: fresh.html_url });
+  assert.equal(state.file(fresh.head.ref, BF), line(b.entry) + line(c.entry), "a dropped, b carried, c appended");
+  assert.equal(fresh.auto_merge?.merge_method, "squash");
+  assert.ok(checkPr(state, fresh.number, now()).ok);
+});
+
+test("stuck PR with a can id that now exists re-points to the existing can", async () => {
+  const { state, run, now } = setup();
+  const newCan = { brand: "La Costeña", product: "Refried Pinto Beans" };
+  const a = await run("beanfriend", { type: "rate", newCan, s: { flavor: 4 } });
+  const id = a.canId;
+  const first = state.prs[0];
+
+  // Ann added the same can a moment earlier, and her PR merged first.
+  const annCan = JSON.stringify({ id, brand: "La Costeña", product: "Refried Pinto Beans", addedBy: "ann", addedAt: "2026-12-09T11:59:00Z" }, null, 2) + "\n";
+  state.commit("main", `data/cans/${id}.json`, annCan, "ann adds La Costeña");
+  state.commit("main", "data/ratings/ann.jsonl", line({ ts: "2026-12-09T11:59:00Z", can: id, s: { flavor: 3 } }), "ann rates");
+  assert.equal(state.pull(first.number).mergeable, false, "add/add conflict on the can file");
+
+  const b = await run("beanfriend", { type: "rate", can: "heb-charro", s: { flavor: 5 } });
+  assert.equal(first.state, "closed");
+  const fresh = state.prs[1];
+  assert.deepEqual(state.prDiff(fresh.number).map((d) => d.path), [BF], "the duplicate can file is dropped");
+  assert.equal(state.file(fresh.head.ref, `data/cans/${id}.json`), annCan);
+  assert.equal(state.file(fresh.head.ref, BF), line(a.entry) + line(b.entry));
+  assert.equal(JSON.parse(state.file(fresh.head.ref, BF).split("\n")[0]).can, id);
+  assert.ok(checkPr(state, fresh.number, now()).ok);
+  assert.equal(state.pull(fresh.number).mergeable, true);
+});
+
+test("invalid payload (flavor 3.25) returns 400 and creates no branch", async () => {
+  const { state, call } = setup();
+  const r = await call("beanfriend", "POST", "/api/ratings", { can: "ortega", s: { flavor: 3.25 } });
+  assert.equal(r.status, 400);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const body = await r.json();
+  assert.equal(body.error, "invalid");
+  assert.ok(body.details.some((d) => d.includes("flavor must be 1–5 in steps of 0.5")), body.details.join("; "));
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+  assert.equal(state.prs.length, 0);
+});
+
+test("non-owner editCan / weights / remove / block returns 403", async () => {
+  const { state, call } = setup();
+  const weights = { flavor: 1, seasoning: 1, texture: 1, finish: 1, doctor: 1 };
+  for (const [method, p, body] of [
+    ["PUT", "/api/cans/ortega", { facts: { price: 1 } }],
+    ["PUT", "/api/weights", weights],
+    ["POST", "/api/moderate", { action: "remove", who: "spxrogers", ts: "2026-12-08T18:00:00Z" }],
+    ["POST", "/api/moderate", { action: "block", who: "spxrogers" }],
+  ]) {
+    const r = await call("beanfriend", method, p, body);
+    assert.equal(r.status, 403, p);
+    assert.deepEqual(await r.json(), { error: "owner-only" });
+  }
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+});
+
+test("owner remove deletes exactly that line from the other user's file", async () => {
+  const lines = [
+    { ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 2 } },
+    { ts: "2026-12-05T11:00:00Z", can: "ortega", s: { flavor: 1 }, notes: "spam spam spam" },
+    { ts: "2026-12-05T12:00:00Z", can: "amys-trad", s: { flavor: 3 } },
+  ];
+  const { state, call, now } = setup({ [BF]: lines.map(line).join("") });
+  const r = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "BeanFriend", ts: "2026-12-05T11:00:00Z" });
+  assert.equal(r.status, 201);
+  const pr = state.prs[0];
+  assert.equal(pr.head.ref, "rating/spxrogers/2026-12-09T120000Z");
+  assert.equal(pr.title, "Remove @beanfriend's 2026-12-05T11:00:00Z entry");
+  assert.equal(state.file(pr.head.ref, BF), line(lines[0]) + line(lines[2]));
+  assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [BF]);
+  assert.ok(checkPr(state, pr.number, now()).ok);
+
+  const missing = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "beanfriend", ts: "2026-12-05T11:00:00Z" });
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: "not-found" });
+});
+
+test("cross-origin POST returns 403; text/plain body returns 415", async () => {
+  const { state, call } = setup();
+  const body = { can: "ortega", s: { flavor: 4 } };
+  const evil = await call("beanfriend", "POST", "/api/ratings", body, { origin: "https://evil.example" });
+  assert.equal(evil.status, 403);
+  assert.deepEqual(await evil.json(), { error: "origin" });
+  const plain = await call("beanfriend", "POST", "/api/ratings", JSON.stringify(body), { type: "text/plain" });
+  assert.equal(plain.status, 415);
+  const anon = await call(null, "POST", "/api/ratings", body);
+  assert.equal(anon.status, 401);
+  assert.deepEqual(await anon.json(), { error: "signin" });
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+});
+
+test("pendingStatus reports failed with the validate description when the status is failure", async () => {
+  const { state, run, pending, call } = setup();
+  await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 2 } });
+  const pr = state.prs[0];
+  const description = "data/ratings/beanfriend.jsonl line 1: unknown can \"nope\"";
+  state.setStatus(pr.head.sha, { context: "validate", state: "failure", description });
+  const want = { state: "failed", pr: { number: pr.number, url: pr.html_url }, reason: description };
+  assert.deepEqual(await pending("beanfriend"), want);
+
+  const r = await call("beanfriend", "GET", "/api/ratings/pending", undefined, { origin: null, type: null });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), want);
+});
+
+test("pendingStatus goes none → pending → merged", async () => {
+  const { state, run, pending } = setup();
+  assert.deepEqual(await pending("beanfriend"), { state: "none" });
+  await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 2 } });
+  const pr = state.prs[0];
+  const ref = { number: pr.number, url: pr.html_url };
+  assert.deepEqual(await pending("beanfriend"), { state: "pending", pr: ref });
+  state.setStatus(pr.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
+  assert.deepEqual(await pending("beanfriend"), { state: "merged", pr: ref });
+  assert.deepEqual(await pending("spxrogers"), { state: "none" });
+});
+
+test("a login blocked after sign-in, or a too-new account, is refused on write", async () => {
+  const { state, call } = setup({ "data/blocked.json": '["beanfriend"]\n' });
+  const blocked = await call("beanfriend", "POST", "/api/ratings", { can: "ortega", s: { flavor: 4 } });
+  assert.equal(blocked.status, 400);
+  assert.ok((await blocked.json()).details.includes("beanfriend is blocked"));
+  const young = await call("newbie", "POST", "/api/ratings", { can: "ortega", s: { flavor: 4 } });
+  assert.equal(young.status, 400);
+  assert.ok((await young.json()).details.includes("GitHub account must be at least 7 days old"));
+  assert.deepEqual([...state.branches.keys()], ["main"]);
+});
+
+test("owner edits a can, sets weights and blocks a login, all collected in one PR", async () => {
+  const { state, call, now } = setup();
+  const edit = await call("spxrogers", "PUT", "/api/cans/ortega", { facts: { price: 2.49, store: "H-E-B" } });
+  assert.equal(edit.status, 201);
+  const weights = await call("spxrogers", "PUT", "/api/weights", { doctor: 0, flavor: 3, seasoning: 2, texture: 2, finish: 2 });
+  assert.equal(weights.status, 201);
+  const block = await call("spxrogers", "POST", "/api/moderate", { action: "block", who: "Spammer" });
+  assert.equal(block.status, 201);
+
+  assert.equal(state.prs.length, 1);
+  const pr = state.prs[0];
+  assert.equal(pr.title, "Edit can ortega");
+  assert.deepEqual(state.commitsOn(pr.number).map((x) => x.message), ["Edit can ortega", "Set weights 3/2/2/2/0", "Block @spammer"]);
+  const ortega = JSON.parse(state.file(pr.head.ref, "data/cans/ortega.json"));
+  assert.deepEqual(ortega, { ...JSON.parse(SEED["data/cans/ortega.json"]), price: 2.49, store: "H-E-B" });
+  assert.equal(state.file(pr.head.ref, "data/weights.json"), '{"flavor":3,"seasoning":2,"texture":2,"finish":2,"doctor":0}\n');
+  assert.deepEqual(JSON.parse(state.file(pr.head.ref, "data/blocked.json")), ["spammer"]);
+  assert.ok(checkPr(state, pr.number, now()).ok);
+
+  const badWeights = await call("spxrogers", "PUT", "/api/weights", { flavor: 9, seasoning: 2, texture: 2, finish: 2, doctor: 1 });
+  assert.equal(badWeights.status, 400);
+  const noCan = await call("spxrogers", "PUT", "/api/cans/no-such-can", { facts: { price: 1 } });
+  assert.equal(noCan.status, 404);
+});
+
+test("retract appends a retraction for a can you rated, and refuses one you didn't", async () => {
+  const { state, run, call } = setup();
+  const r = await run("spxrogers", { type: "retract", can: "ortega" });
+  assert.deepEqual(r.entry, { ts: "2026-12-09T12:00:00Z", can: "ortega", retract: true });
+  assert.equal(state.prs[0].title, "@spxrogers retracts Ortega Fat Free Refried Beans");
+  const again = await call("spxrogers", "POST", "/api/ratings/retract", { can: "ortega" });
+  assert.equal(again.status, 400, "already retracted on the open PR");
+  const never = await call("beanfriend", "POST", "/api/ratings/retract", { can: "ortega" });
+  assert.equal(never.status, 400);
+});
+
+test("a PR that is already clean is squash-merged directly", async () => {
+  const { state, run } = setup({}, { requiredContexts: [] });
+  const r = await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const pr = state.prs[0];
+  assert.equal(pr.merged, true);
+  assert.equal(pr.auto_merge, null);
+  assert.equal(state.file("main", SPX), SEED[SPX] + line(r.entry));
+});
+
+test("if the open PR merges while a rating is being added, the rating goes to a fresh PR", async () => {
+  const { state, run, tick } = setup();
+  const a = await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const first = state.prs[0];
+  tick(30);
+  let fired = false;
+  state.intercept = (method, p) => {
+    if (!fired && method === "PUT" && p.includes("/contents/")) {
+      fired = true;
+      state.setStatus(first.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
+    }
+  };
+  const b = await run("spxrogers", { type: "rate", can: "amys-trad", s: { flavor: 3 } });
+  assert.equal(first.merged, true);
+  assert.equal(state.prs.length, 2);
+  const fresh = state.prs[1];
+  assert.deepEqual(b.pr, { number: fresh.number, url: fresh.html_url });
+  assert.equal(state.file(fresh.head.ref, SPX), SEED[SPX] + line(a.entry) + line(b.entry));
+  assert.deepEqual(state.prDiff(fresh.number).map((d) => d.path), [SPX]);
+});
+
+test("fake GitHub rejects endpoints it does not model", async () => {
+  const { fetch } = setup();
+  await assert.rejects(fetch("https://api.github.com/repos/o/r/pulls/1/files", { method: "GET", headers: {} }), /fake GitHub: unexpected GET/);
+});

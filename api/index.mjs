@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
-import { json } from "../lib/http.mjs";
+import { json, requireSameOrigin } from "../lib/http.mjs";
 import { LOGIN_RE } from "../lib/schema.mjs";
 import {
   SESSION_COOKIE, SESSION_MAX_AGE, SESSION_PATH, STATE_COOKIE, STATE_MAX_AGE, STATE_PATH,
   signSession, verifySession, readCookie, setCookie,
 } from "../lib/session.mjs";
 import { createGitHub, GitHubError } from "../lib/github.mjs";
+import { submit, pendingStatus, SubmitError } from "../lib/submit.mjs";
 
 // Only same-site absolute paths; "//host" and backslash tricks fall back to "/".
 const safeReturn = (r) =>
@@ -31,6 +32,23 @@ class ConfigError extends Error {}
 const missing = (env, keys) => keys.some((k) => !env[k]);
 const LOGIN_ENV = ["GITHUB_CLIENT_ID", "SITE_ORIGIN"];
 const CALLBACK_ENV = [...LOGIN_ENV, "GITHUB_CLIENT_SECRET", "DATA_REPO", "DATA_BRANCH", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"];
+const WRITE_ENV = ["SITE_ORIGIN", "DATA_REPO", "DATA_BRANCH", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY", "OWNER_LOGIN", "BOT_LOGIN"];
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// Request body -> submit() change, per write route. null means a bad body.
+const CHANGES = {
+  rate: (b) => ({ type: "rate", can: b.can, newCan: b.newCan, s: b.s, notes: b.notes, tasted: b.tasted }),
+  retract: (b) => ({ type: "retract", can: b.can }),
+  weights: (b) => ({ type: "weights", weights: b }),
+  moderate: (b) =>
+    b.action === "remove" ? { type: "remove", who: b.who, ts: b.ts }
+      : b.action === "block" ? { type: "block", who: b.who } : null,
+};
+
+function decodeSegment(s) {
+  try { return decodeURIComponent(s); } catch { return null; }
+}
 
 export function createHandler({ env, fetch, now }) {
   let client = null; // one installation-token cache per handler instance
@@ -118,6 +136,51 @@ export function createHandler({ env, fetch, now }) {
     ]);
   }
 
+  const owner = () => String(env.OWNER_LOGIN || "").toLowerCase();
+  const writeConfigOk = () => secretOk(env.SESSION_SECRET) && !missing(env, WRITE_ENV);
+  const session = (request) => verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now());
+
+  async function githubCall(status, fn) {
+    try {
+      return json(status, await fn(github()));
+    } catch (e) {
+      if (e instanceof SubmitError) return json(e.status, e.details ? { error: e.code, details: e.details } : { error: e.code });
+      if (e instanceof GitHubError) return json(502, { error: "github" });
+      throw e;
+    }
+  }
+
+  // Session, then same-origin JSON, then owner check, then the body.
+  async function write(request, { ownerOnly = false, toChange }) {
+    if (!writeConfigOk()) return json(500, { error: "config" });
+    const s = session(request);
+    if (!s) return json(401, { error: "signin" });
+    const refused = requireSameOrigin(request, env.SITE_ORIGIN);
+    if (refused) return refused;
+    if (ownerOnly && s.login !== owner()) return json(403, { error: "owner-only" });
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json(400, { error: "invalid", details: ["body must be JSON"] });
+    }
+    if (!isObj(body)) return json(400, { error: "invalid", details: ["body must be a JSON object"] });
+    const change = toChange(body);
+    if (!change) return json(400, { error: "invalid", details: ["unknown action"] });
+    return githubCall(201, ({ gh, graphql }) => submit({
+      gh, graphql, repo: env.DATA_REPO, base: env.DATA_BRANCH, login: s.login, owner: owner(),
+      botLogin: env.BOT_LOGIN, now: now(), change,
+    }));
+  }
+
+  // A read: no Origin check (browsers don't send Origin on same-origin GETs).
+  function pending(request) {
+    if (!writeConfigOk()) return json(500, { error: "config" });
+    const s = session(request);
+    if (!s) return json(401, { error: "signin" });
+    return githubCall(200, ({ gh }) => pendingStatus({ gh, repo: env.DATA_REPO, login: s.login, botLogin: env.BOT_LOGIN }));
+  }
+
   function me(request) {
     const s = verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now());
     if (!s) return json(200, { login: null });
@@ -144,6 +207,17 @@ export function createHandler({ env, fetch, now }) {
         });
       }
       if (pathname === "/api/me" && m === "GET") return me(request);
+
+      if (pathname === "/api/ratings" && m === "POST") return write(request, { toChange: CHANGES.rate });
+      if (pathname === "/api/ratings/retract" && m === "POST") return write(request, { toChange: CHANGES.retract });
+      if (pathname === "/api/ratings/pending" && m === "GET") return pending(request);
+      if (pathname === "/api/weights" && m === "PUT") return write(request, { ownerOnly: true, toChange: CHANGES.weights });
+      if (pathname === "/api/moderate" && m === "POST") return write(request, { ownerOnly: true, toChange: CHANGES.moderate });
+      const can = /^\/api\/cans\/([^/]+)$/.exec(pathname);
+      if (can && m === "PUT") {
+        const id = decodeSegment(can[1]);
+        return write(request, { ownerOnly: true, toChange: (b) => ({ type: "editCan", id, facts: b.facts }) });
+      }
       return json(404, { error: "not-found" });
     },
   };
