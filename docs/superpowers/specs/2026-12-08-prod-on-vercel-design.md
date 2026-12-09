@@ -414,16 +414,16 @@ These are already set:
   - Squash merges only.
   - It requires the status check `validate`, but not "up to date"
     (strict is off).
-  - There are no bypass actors.
+  - There is one bypass actor: Repository admin, for pull requests only
+    (added 2026-12-09).
 
 What follows from that:
 - **Bootstrapping needs a bypass.** The PR that first adds the
   `validate` workflow can't get a `validate` result, because
   `pull_request_target` runs the workflow from `main`, and `main` doesn't
-  have it yet. With no bypass, that PR, and any later PR that touches
-  code, can never merge. **Steven adds "Repository admin" as a bypass
-  actor, limited to pull requests.** That is also how he merges his own
-  code changes later.
+  have it yet. Steven's admin bypass (pull requests only, done
+  2026-12-09) is how that PR merges, and how he merges his own code
+  changes later.
 - `validate` must report **success** on PRs that aren't data PRs. Its
   job is to check data, not to block code. It just doesn't turn on
   auto-merge for them, so only Steven can merge them.
@@ -475,7 +475,8 @@ The plan gives Steven exact values for every manual step. In order:
 2. Steven creates the GitHub App and installs it on `spxrogers/beans`
    only.
 3. Steven links the Vercel project and sets the environment variables.
-4. Steven adds the ruleset bypass above. The branch then merges to `main`.
+4. ~~Add the ruleset bypass.~~ Done 2026-12-09. Steven merges the branch to
+   `main` with his bypass.
 5. ~~Audit git history for secrets, then make the repo public.~~ Done
    2026-12-09: the scan was clean and the repo is public. From here on,
    `.env*` is gitignored and secrets live only in Vercel.
