@@ -215,7 +215,8 @@ export function createFakeGitHub(seedFiles, {
       const pr = {
         number, node_id: `PR_node_${number}`, html_url: `https://github.com/${repo}/pull/${number}`,
         state: "open", title, body: text, user: { login: botLogin },
-        head: { ref: head, sha: branches.get(head), repo: { full_name: repo } }, base: { ref: base, sha: branches.get(base), repo: { full_name: repo } },
+        head: { ref: head, sha: branches.get(head), repo: { full_name: repo, default_branch: "main" } },
+        base: { ref: base, sha: branches.get(base), repo: { full_name: repo, default_branch: "main" } },
         merged: false, merged_at: null, auto_merge: null, created_at: now, updated_at: now, comments: [],
       };
       prs.push(pr);
@@ -301,13 +302,13 @@ export function createFakeGitHub(seedFiles, {
       statuses.get(sha).push({ context, state: st, description });
       tryAutoMerge();
     },
-    // Paths changed merge-base..head, with main's current text and the head's text.
+    // Paths changed merge-base..head, with the merge-base's text, main's current text and the head's text.
     prDiff(n) {
       const pr = prs.find((p) => p.number === n);
       const baseSha = branches.get(pr.base.ref);
       const mb = mergeBase(baseSha, pr.head.sha);
       return [...changed(mb, pr.head.sha)].sort().map((path) => ({
-        path, main: filesAt(baseSha).get(path), head: filesAt(pr.head.sha).get(path),
+        path, base: filesAt(mb).get(path), main: filesAt(baseSha).get(path), head: filesAt(pr.head.sha).get(path),
       }));
     },
     // Commits on the PR's head that its base doesn't have, oldest first.

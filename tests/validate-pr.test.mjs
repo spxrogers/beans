@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import {
-  runCheck, parseNameStatus, parseLsTree, attributeLogin, statusDescription, gather, main,
+  runCheck, parseNameStatus, parseLsTree, attributeLogin, statusDescription, shaIsShared, gather, main,
 } from "../.github/scripts/validate-pr.mjs";
 
 const FIXTURES = new URL("./fixtures/prs/", import.meta.url).pathname;
@@ -18,6 +18,7 @@ function loadFixture(file) {
     fx,
     input: {
       pr: fx.pr,
+      repo: fx.repo,
       files: fx.files,
       mainState: { ...rest, ratingFiles: new Map(Object.entries(ratingFiles)) },
       now: new Date(fx.now),
@@ -35,6 +36,7 @@ for (const file of fs.readdirSync(FIXTURES).filter((f) => f.endsWith(".json")).s
     assert.equal(r.state, fx.expect.state, r.summary);
     assert.equal(r.description, fx.expect.description);
     assert.equal(r.enableAutoMerge, fx.expect.enableAutoMerge);
+    assert.equal(r.disableAutoMerge, fx.expect.disableAutoMerge ?? false);
     assert.ok(r.description.length <= 140);
     assert.equal(typeof r.summary, "string");
   });
@@ -80,6 +82,31 @@ test("attributeLogin: bot PR with a branch that isn't rating/<login>/ fails", ()
 test("attributeLogin: anyone else is their own lowercased login, whatever the branch", () => {
   assert.deepEqual(attributeLogin({ pr: pr("BeanFriend", "rating/spxrogers/x", "beanfriend/r"), botLogin: BOT }), { login: "beanfriend", isBot: false, error: null });
   assert.deepEqual(attributeLogin({ pr: pr("ann", "rating/ann/x"), botLogin: "" }), { login: "ann", isBot: false, error: null });
+});
+
+// ---- shared head commits ---------------------------------------------------------
+
+const prAt = (headRepo, ref) => ({ head: { ref, repo: { full_name: headRepo } }, base: { ref: "main", repo: { full_name: "o/r" } } });
+
+test("shaIsShared: a fork PR at a bot branch's sha is skipped", () => {
+  assert.equal(shaIsShared(["refs/remotes/origin/rating/bob/2026-12-09T110000Z"], prAt("mallory/r", "rating/bob/2026-12-09T110000Z")), true);
+});
+
+test("shaIsShared: a fork PR at a sha found only in the fork is posted", () => {
+  assert.equal(shaIsShared([], prAt("beanfriend/r", "patch-1")), false);
+});
+
+test("shaIsShared: a same-repo bot PR whose sha is only on its own branch is posted", () => {
+  assert.equal(shaIsShared(["refs/remotes/origin/rating/ann/x"], prAt("o/r", "rating/ann/x")), false);
+});
+
+test("shaIsShared: a fork PR at main's tip is skipped", () => {
+  assert.equal(shaIsShared(["refs/remotes/origin/HEAD", "refs/remotes/origin/main"], prAt("mallory/r", "main")), true);
+});
+
+test("shaIsShared: a same-repo PR whose sha is also on another branch is skipped", () => {
+  assert.equal(shaIsShared(["refs/remotes/origin/rating/ann/x", "refs/remotes/origin/rating/bob/y"], prAt("o/r", "rating/ann/x")), true);
+  assert.equal(shaIsShared(["refs/remotes/origin/rating/bob/y"], { head: { ref: "rating/bob/y", repo: null }, base: { repo: { full_name: "o/r" } } }), true);
 });
 
 // ---- git output parsing -----------------------------------------------------
@@ -144,7 +171,7 @@ const tmpRoots = [];
 after(() => { for (const r of tmpRoots) fs.rmSync(r, { recursive: true, force: true }); });
 
 // origin (bare) with main and refs/pull/1/head; a full clone of main to check from.
-function makeRepos(prFiles, { mainAfterFork = {} } = {}) {
+function makeRepos(prFiles, { mainAfterFork = {}, alsoBranches = [] } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "validate-pr-"));
   tmpRoots.push(root);
   const origin = path.join(root, "origin.git");
@@ -174,7 +201,7 @@ function makeRepos(prFiles, { mainAfterFork = {} } = {}) {
     git(work, "add", "-A");
     git(work, "commit", "-q", "-m", "main moved on");
   }
-  git(work, "push", "-q", origin, "main", "pr:refs/pull/1/head");
+  git(work, "push", "-q", origin, "main", "pr:refs/pull/1/head", ...alsoBranches.map((b) => `pr:refs/heads/${b}`));
   git(root, "clone", "-q", origin, checkout);
   return { root, checkout, headSha };
 }
@@ -238,16 +265,23 @@ function envFor(root, checkout, prJson, extra = {}) {
     },
   };
 }
-const forkPr = (headSha, login = "beanfriend") => ({
-  number: 1, node_id: "PR_1", user: { login }, head: { ref: "patch-1", sha: headSha, repo: { full_name: `${login}/r` } }, base: { ref: "main", repo: { full_name: "o/r" } },
+const forkPr = (headSha, login = "beanfriend", extra = {}) => ({
+  number: 1, node_id: "PR_1", user: { login }, head: { ref: "patch-1", sha: headSha, repo: { full_name: `${login}/r` } },
+  base: { ref: "main", repo: { full_name: "o/r", default_branch: "main" } }, auto_merge: null, ...extra,
 });
+const logs = () => {
+  const lines = [];
+  const log = (m) => lines.push(m);
+  log.lines = lines;
+  return log;
+};
 const NOW = () => new Date("2026-12-09T12:00:00Z");
 
 test("main: passing fork data PR enables auto-merge for the judged sha, then posts success", async () => {
   const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
   const { env, summary } = envFor(root, checkout, forkPr(headSha));
   const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
-  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
   assert.equal(r.state, "success");
   assert.deepEqual(api.calls.map((c) => `${c.method} ${c.url}`), [
     "GET https://api.test/users/beanfriend",
@@ -266,7 +300,7 @@ test("main: failing data PR posts failure with the first error and no auto-merge
   const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 });
   const { env } = envFor(root, checkout, forkPr(headSha));
   const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
-  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
   assert.equal(r.state, "failure");
   const posts = api.calls.filter((c) => c.method === "POST");
   assert.equal(posts.length, 1);
@@ -278,17 +312,17 @@ test("main: a user lookup that fails for a non-owner fails the check", async () 
   const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
   const { env } = envFor(root, checkout, forkPr(headSha));
   const api = fakeApi({ users: {} });
-  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
   assert.equal(r.state, "failure");
   assert.equal(api.calls.at(-1).body.description, "GitHub account age could not be checked");
 });
 
 test("main: bot PRs pass without the check enabling auto-merge (the server does that)", async () => {
-  const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 });
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 }, { alsoBranches: ["rating/spxrogers/2026-12-09T115900Z"] });
   const botPr = { ...forkPr(headSha), user: { login: BOT }, head: { ref: "rating/spxrogers/2026-12-09T115900Z", sha: headSha, repo: { full_name: "o/r" } } };
   const { env } = envFor(root, checkout, botPr);
   const api = fakeApi();
-  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
   assert.equal(r.state, "success");
   assert.deepEqual(api.calls.map((c) => c.method + " " + new URL(c.url).pathname), [`POST /repos/o/r/statuses/${headSha}`]);
 });
@@ -298,7 +332,7 @@ test("main: an error after the head sha is known still posts a failure status, t
   const missing = "c".repeat(40);
   const { env } = envFor(root, checkout, forkPr(missing));
   const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
-  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW }), /not fetched/);
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /not fetched/);
   assert.equal(api.calls.length, 1);
   assert.equal(api.calls[0].url, `https://api.test/repos/o/r/statuses/${missing}`);
   assert.equal(api.calls[0].body.state, "failure");
@@ -310,7 +344,7 @@ test("main: PR_NUMBER that doesn't match the event fails closed with a posted st
   const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
   const { env } = envFor(root, checkout, forkPr(headSha), { PR_NUMBER: "1; rm -rf /" });
   const api = fakeApi();
-  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW }), /PR_NUMBER/);
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /PR_NUMBER/);
   assert.equal(api.calls.length, 1);
   assert.equal(api.calls[0].body.state, "failure");
 });
@@ -319,6 +353,79 @@ test("main: auto-merge errors still post the success status, then reject", async
   const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
   const { env } = envFor(root, checkout, forkPr(headSha));
   const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" }, graphqlErrors: [{ message: "Head sha didn't match expected head oid" }] });
-  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW }), /expected head oid/);
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /expected head oid/);
   assert.equal(api.calls.at(-1).body.state, "success");
+});
+
+test("main: a fork PR at an open bot branch's sha posts nothing, writes why, and rejects", async () => {
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 }, { alsoBranches: ["rating/spxrogers/2026-12-09T115900Z"] });
+  const { env, summary } = envFor(root, checkout, forkPr(headSha, "mallory", { auto_merge: { merge_method: "squash" } }));
+  const api = fakeApi({ users: { mallory: "2020-02-02T00:00:00Z" } });
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /another branch/);
+  assert.deepEqual(api.calls, []);
+  assert.match(fs.readFileSync(summary, "utf8"), /skipped/);
+});
+
+test("main: a fork PR at a shared sha posts nothing even when the check itself errors", async () => {
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 }, { alsoBranches: ["rating/spxrogers/2026-12-09T115900Z"] });
+  const { env } = envFor(root, checkout, forkPr(headSha, "mallory"), { PR_NUMBER: "2" });
+  const api = fakeApi();
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /PR_NUMBER/);
+  assert.deepEqual(api.calls, []);
+});
+
+test("main: the step summary is written before the status, so it survives a failed post", async () => {
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
+  const { env, summary } = envFor(root, checkout, forkPr(headSha));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" }, failStatus: true });
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /posting the validate status failed/);
+  assert.match(fs.readFileSync(summary, "utf8"), /data ok, merging/);
+});
+
+test("main: a code PR that already has auto-merge on gets it turned off before the status", async () => {
+  const { root, checkout, headSha } = makeRepos({ "index.html": "<html>new</html>\n" });
+  const { env } = envFor(root, checkout, forkPr(headSha, "beanfriend", { auto_merge: { merge_method: "squash" } }));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
+  assert.equal(r.description, "code change, needs @spxrogers");
+  const posts = api.calls.filter((c) => c.method === "POST");
+  assert.equal(posts.length, 2);
+  assert.match(posts[0].body.query, /disablePullRequestAutoMerge/);
+  assert.deepEqual(posts[0].body.variables, { pullRequestId: "PR_1" });
+  assert.equal(posts[1].body.state, "success");
+});
+
+test("main: an error turning auto-merge off is logged, not fatal", async () => {
+  const { root, checkout, headSha } = makeRepos({ "index.html": "<html>new</html>\n" });
+  const { env } = envFor(root, checkout, forkPr(headSha, "beanfriend", { auto_merge: { merge_method: "squash" } }));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" }, graphqlErrors: [{ message: "nope" }] });
+  const log = logs();
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log });
+  assert.equal(r.state, "success");
+  assert.deepEqual(log.lines, ["could not turn off auto-merge: nope"]);
+  assert.equal(api.calls.at(-1).body.state, "success");
+});
+
+test("main: no auto-merge call at all when the PR has none and the verdict is failure", async () => {
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 });
+  const { env } = envFor(root, checkout, forkPr(headSha));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
+  await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
+  assert.equal(api.calls.filter((c) => c.url.endsWith("/graphql")).length, 0);
+});
+
+test("gather: invalid UTF-8 in a data file fails with a clear error; a BOM is kept so the validator rejects it", () => {
+  const { checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": Buffer.concat([Buffer.from(L1), Buffer.from([0xff, 0x0a])]) });
+  assert.throws(() => gather({ cwd: checkout, prNumber: 1, headSha }), /"data\/ratings\/beanfriend.jsonl" is not valid UTF-8/);
+  const bom = makeRepos({ "data/cans/new.json": "\uFEFF" + CAN("new") });
+  const { files } = gather({ cwd: bom.checkout, prNumber: 1, headSha: bom.headSha });
+  assert.ok(files[0].after.startsWith("\uFEFF"));
+});
+
+test("main: invalid UTF-8 in a data file posts a failure naming the file", async () => {
+  const { root, checkout, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": Buffer.concat([Buffer.from(L1), Buffer.from([0xc3, 0x28, 0x0a])]) });
+  const { env } = envFor(root, checkout, forkPr(headSha));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /not valid UTF-8/);
+  assert.equal(api.calls.at(-1).body.description, 'check error: "data/ratings/beanfriend.jsonl" is not valid UTF-8');
 });

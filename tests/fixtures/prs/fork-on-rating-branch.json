@@ -1,5 +1,6 @@
 {
   "name": "fork PR on a rating/<login>/ branch is attributed to its author, not the branch",
+  "repo": "spxrogers/beans",
   "pr": {
     "number": 8,
     "node_id": "PR_kw8",
@@ -16,7 +17,8 @@
     "base": {
       "ref": "main",
       "repo": {
-        "full_name": "spxrogers/beans"
+        "full_name": "spxrogers/beans",
+        "default_branch": "main"
       }
     }
   },

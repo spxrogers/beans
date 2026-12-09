@@ -1,5 +1,6 @@
 {
   "name": "bot PR for spxrogers appending a valid line → success, enableAutoMerge false",
+  "repo": "spxrogers/beans",
   "pr": {
     "number": 7,
     "node_id": "PR_kw7",
@@ -16,7 +17,8 @@
     "base": {
       "ref": "main",
       "repo": {
-        "full_name": "spxrogers/beans"
+        "full_name": "spxrogers/beans",
+        "default_branch": "main"
       }
     }
   },

@@ -1,5 +1,6 @@
 {
   "name": "bot PR touching code → failure (the server would auto-merge it)",
+  "repo": "spxrogers/beans",
   "pr": {
     "number": 7,
     "node_id": "PR_kw7",
@@ -16,7 +17,8 @@
     "base": {
       "ref": "main",
       "repo": {
-        "full_name": "spxrogers/beans"
+        "full_name": "spxrogers/beans",
+        "default_branch": "main"
       }
     }
   },

@@ -64,11 +64,12 @@ function setup(extraSeed = {}, opts = {}) {
 }
 
 // What the validate check (Task 6) decides, using its real runCheck: merge-base..head
-// paths, main's current file as before, the PR head's file as after.
+// paths and status (as git name-status gives them), main's current file as before,
+// the PR head's file as after.
 function checkPr(state, number, now) {
   const files = state.prDiff(number).map((d) => ({
     path: d.path,
-    status: d.head === undefined ? "removed" : d.main === undefined ? "added" : "modified",
+    status: d.base === undefined ? "added" : d.head === undefined ? "removed" : "modified",
     before: d.main ?? null,
     after: d.head ?? null,
     mode: d.head === undefined ? null : "100644",
@@ -82,7 +83,7 @@ function checkPr(state, number, now) {
   }));
   const { login } = attributeLogin({ pr, botLogin: BOT });
   return runCheck({
-    pr, files, now, botLogin: BOT, owner: "spxrogers",
+    pr, repo: REPO, files, now, botLogin: BOT, owner: "spxrogers",
     mainState: { canIds, blocked: JSON.parse(state.file("main", "data/blocked.json")), ratingFiles },
     accountCreatedAt: USERS[login] ? new Date(USERS[login]) : null,
   });
@@ -202,6 +203,9 @@ test("stuck PR with a can id that now exists re-points to the existing can", asy
   state.commit("main", `data/cans/${id}.json`, annCan, "ann adds La Costeña");
   state.commit("main", "data/ratings/ann.jsonl", line({ ts: "2026-12-09T11:59:00Z", can: id, s: { flavor: 3 } }), "ann rates");
   assert.equal(state.pull(first.number).mergeable, false, "add/add conflict on the can file");
+  const stale = checkPr(state, first.number, now());
+  assert.equal(stale.state, "failure");
+  assert.match(stale.description, /^"data\/cans\/la-coste-a-.*": added by this PR but main already has it$/);
 
   const b = await run("beanfriend", { type: "rate", can: "heb-charro", s: { flavor: 5 } });
   assert.equal(first.state, "closed");
@@ -212,6 +216,17 @@ test("stuck PR with a can id that now exists re-points to the existing can", asy
   assert.equal(JSON.parse(state.file(fresh.head.ref, BF).split("\n")[0]).can, id);
   assertCheckPasses(state, fresh.number, now());
   assert.equal(state.pull(fresh.number).mergeable, true);
+});
+
+test("the validate check fails an open PR whose file main has since deleted", async () => {
+  const { state, run, now } = setup();
+  await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const pr = state.prs[0];
+  assertCheckPasses(state, pr.number, now());
+  state.commit("main", SPX, null, "drop the ratings file");
+  const r = checkPr(state, pr.number, now());
+  assert.equal(r.state, "failure");
+  assert.equal(r.description, '"data/ratings/spxrogers.jsonl": changed by this PR but main no longer has it');
 });
 
 test("invalid payload (flavor 3.25) returns 400 and creates no branch", async () => {

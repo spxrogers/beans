@@ -15,6 +15,7 @@ const REGULAR_FILE = new Set(["100644", "100755"]);
 const BOT_BRANCH_RE = /^rating\/([a-z0-9-]+)\//;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 // PR-controlled text that this file puts in errors: quoted and capped.
 const q = (v) => JSON.stringify(String(v).slice(0, 40));
@@ -77,6 +78,16 @@ export function attributeLogin({ pr, botLogin }) {
   return { login: m[1], isBot: true, error: null };
 }
 
+// A commit status belongs to a sha, not a PR: if the PR's head commit is also on
+// another branch of this repo (say an open bot PR's), a status posted here would
+// land on that branch's PRs too. A same-repo PR's own branch doesn't count.
+export function shaIsShared(refs, pr) {
+  const headRepo = pr?.head?.repo?.full_name;
+  const sameRepo = typeof headRepo === "string" && headRepo === pr?.base?.repo?.full_name;
+  const own = sameRepo ? `refs/remotes/origin/${pr.head.ref}` : null;
+  return refs.some((r) => r !== own);
+}
+
 // Each file must be exactly what merging the PR would put on main.
 function fileErrors(files) {
   const errors = [];
@@ -120,14 +131,17 @@ function summarize({ state, description, kind, who, files, check, errors }) {
 // Pure: the verdict on one PR.
 //   files: [{path, status, before, after, mode}], before/after = text on main / at the PR head, or null if absent
 //   mainState: {canIds: Set|array, blocked: parsed data/blocked.json from main or null, ratingFiles: Map login → text}
-export function runCheck({ pr, files, mainState, now, botLogin, owner, accountCreatedAt }) {
+//   repo: "owner/name" the workflow runs in
+export function runCheck({ pr, repo, files, mainState, now, botLogin, owner, accountCreatedAt }) {
   files = files ?? [];
   const ownerLogin = String(owner ?? "").toLowerCase();
   const who = attributeLogin({ pr, botLogin });
   const done = (state, errors, extra = {}) => {
     const description = statusDescription(extra.description ?? errors[0] ?? "validation failed");
     const enableAutoMerge = extra.enableAutoMerge ?? false;
-    return { state, description, enableAutoMerge, summary: summarize({ state, description, who, files, errors, ...extra }) };
+    // Only a passing data PR may keep auto-merge that someone already turned on.
+    const disableAutoMerge = Boolean(pr?.auto_merge) && !(state === "success" && extra.kind === "data");
+    return { state, description, enableAutoMerge, disableAutoMerge, summary: summarize({ state, description, who, files, errors, ...extra }) };
   };
 
   const config = [];
@@ -136,6 +150,13 @@ export function runCheck({ pr, files, mainState, now, botLogin, owner, accountCr
   const blocked = mainState?.blocked;
   if (!Array.isArray(blocked)) config.push("data/blocked.json on main is missing or unreadable");
   if (config.length) return done("failure", config);
+
+  // The check judges a merge into main, so that is the only merge it may approve.
+  const base = pr?.base;
+  if (!repo || base?.repo?.full_name !== repo) return done("failure", ["the PR's base repository is not this repository"]);
+  if (typeof base.ref !== "string" || base.ref !== base.repo.default_branch) {
+    return done("failure", ["PRs must target the default branch"]);
+  }
 
   if (who.error) return done("failure", [who.error]);
 
@@ -195,11 +216,22 @@ export function gather({ cwd, prNumber, headSha }) {
   const mainTree = parseLsTree(git("ls-tree", "-r", "-z", "--full-tree", "HEAD"));
   const headTree = parseLsTree(git("ls-tree", "-r", "-z", "--full-tree", headSha));
   // Blob bytes only; a submodule entry has no blob here and fails the mode check anyway.
-  const read = (entry) => (entry?.type === "blob" ? git("cat-file", "blob", entry.oid).toString("utf8") : entry ? "" : null);
+  // Data files must be valid UTF-8, BOM kept (so a BOM fails JSON parsing as it would in the build).
+  const read = (entry, path) => {
+    if (!entry) return null;
+    if (entry.type !== "blob") return "";
+    const bytes = git("cat-file", "blob", entry.oid);
+    if (!path.startsWith("data/")) return bytes.toString("utf8");
+    try {
+      return STRICT_UTF8.decode(bytes);
+    } catch {
+      throw new Error(`${q(path)} is not valid UTF-8`);
+    }
+  };
 
   const files = diff.map(({ status, path }) => {
     const h = headTree.get(path);
-    return { path, status, before: read(mainTree.get(path)), after: read(h), mode: h ? h.mode : null };
+    return { path, status, before: read(mainTree.get(path), path), after: read(h, path), mode: h ? h.mode : null };
   });
 
   const canIds = new Set();
@@ -207,11 +239,23 @@ export function gather({ cwd, prNumber, headSha }) {
   let m;
   for (const [path, entry] of mainTree) {
     if ((m = /^data\/cans\/([^/]+)\.json$/.exec(path))) canIds.add(m[1]);
-    else if ((m = /^data\/ratings\/([^/]+)\.jsonl$/.exec(path))) ratingFiles.set(m[1], read(entry));
+    else if ((m = /^data\/ratings\/([^/]+)\.jsonl$/.exec(path))) ratingFiles.set(m[1], read(entry, path));
   }
   const blockedEntry = mainTree.get("data/blocked.json");
-  const blocked = blockedEntry ? parseOrNull(read(blockedEntry)) : null;
+  const blocked = blockedEntry ? parseOrNull(read(blockedEntry, "data/blocked.json")) : null;
   return { files, mainState: { canIds, blocked, ratingFiles } };
+}
+
+// Remote-tracking branches (from the base checkout) whose history has sha. [] if sha isn't here at all.
+export function containingRefs({ cwd, sha }) {
+  const git = gitIn(cwd);
+  try {
+    git("cat-file", "-e", `${sha}^{commit}`);
+  } catch {
+    return [];
+  }
+  return git("for-each-ref", "--format=%(refname)", "--contains", sha, "refs/remotes/origin/")
+    .toString("utf8").split("\n").filter(Boolean);
 }
 
 function apiClient({ env, fetch }) {
@@ -245,6 +289,14 @@ function apiClient({ env, fetch }) {
       const r = await call("POST", `${base}/repos/${repo}/statuses/${sha}`, body);
       if (!r.ok) throw new Error(`posting the ${CONTEXT} status failed (HTTP ${r.status})`);
     },
+    async disableAutoMerge(nodeId) {
+      const query = `mutation($pullRequestId: ID!) {
+  disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) { pullRequest { number } }
+}`;
+      const r = await call("POST", graphqlUrl, { query, variables: { pullRequestId: nodeId } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (r.json?.errors?.length) throw new Error(r.json.errors.map((e) => e.message).join("; "));
+    },
     async enableAutoMerge(nodeId, sha) {
       const query = `mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
   enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, mergeMethod: SQUASH, expectedHeadOid: $expectedHeadOid}) { pullRequest { number } }
@@ -256,18 +308,24 @@ function apiClient({ env, fetch }) {
   };
 }
 
-function writeSummary(env, text) {
+function writeSummary(env, text, log) {
   if (!env.GITHUB_STEP_SUMMARY) return;
   try {
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY, text);
   } catch (e) {
-    console.error(`could not write the step summary: ${e.message}`);
+    log(`could not write the step summary: ${e.message}`);
   }
 }
 
-// Every run that knows the head sha ends with a posted status: the server
-// spots stuck PRs from commit statuses, so a missing one leaves a PR hanging.
-export async function main({ env = process.env, fetch = globalThis.fetch, cwd = process.cwd(), now = () => new Date() } = {}) {
+const SHARED_SUMMARY = "### validate: skipped\n\nThis PR's head commit is also on another branch of this repository, "
+  + "so no status was posted: it would land on that branch's PRs too.\n";
+
+// Every run that knows the head sha ends with a posted status (the server
+// spots stuck PRs from commit statuses), unless that sha is shared with
+// another branch of the repo: then nothing is posted and the run fails.
+export async function main({
+  env = process.env, fetch = globalThis.fetch, cwd = process.cwd(), now = () => new Date(), log = console.error,
+} = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!env.GH_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("GH_TOKEN and GITHUB_REPOSITORY must be set");
   const pr = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")).pull_request;
@@ -278,6 +336,7 @@ export async function main({ env = process.env, fetch = globalThis.fetch, cwd = 
   const targetUrl = env.GITHUB_SERVER_URL && env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : undefined;
   let result;
   let failure = null;
+  let shared = null;
   try {
     if (!/^[1-9][0-9]*$/.test(env.PR_NUMBER ?? "") || Number(env.PR_NUMBER) !== pr.number) {
       throw new Error("PR_NUMBER does not match the event");
@@ -285,16 +344,43 @@ export async function main({ env = process.env, fetch = globalThis.fetch, cwd = 
     const botLogin = env.BOT_LOGIN ?? "";
     const owner = String(env.OWNER_LOGIN ?? "").toLowerCase();
     const { files, mainState } = gather({ cwd, prNumber: pr.number, headSha });
-    const who = attributeLogin({ pr, botLogin });
-    const needsAge = !who.error && who.login !== owner && LOGIN_RE.test(who.login ?? "");
-    const accountCreatedAt = needsAge ? await api.createdAt(who.login) : null;
-    result = runCheck({ pr, files, mainState, now: now(), botLogin, owner, accountCreatedAt });
+    shared = shaIsShared(containingRefs({ cwd, sha: headSha }), pr);
+    if (!shared) {
+      const who = attributeLogin({ pr, botLogin });
+      const needsAge = !who.error && who.login !== owner && LOGIN_RE.test(who.login ?? "");
+      const accountCreatedAt = needsAge ? await api.createdAt(who.login) : null;
+      result = runCheck({ pr, repo, files, mainState, now: now(), botLogin, owner, accountCreatedAt });
+    }
   } catch (e) {
     failure = e;
+    if (shared === null) {
+      try {
+        shared = shaIsShared(containingRefs({ cwd, sha: headSha }), pr);
+      } catch (e2) {
+        log(`could not check whether the head commit is shared: ${e2.message}`);
+        shared = false;
+      }
+    }
     const description = statusDescription(`check error: ${String(e?.message ?? e).split("\n")[0]}`);
-    result = { state: "failure", description, enableAutoMerge: false, summary: `### validate: failure\n\n**Result:** ${escapeHtml(description)}\n` };
+    result = {
+      state: "failure", description, enableAutoMerge: false, disableAutoMerge: Boolean(pr.auto_merge),
+      summary: `### validate: failure\n\n**Result:** ${escapeHtml(description)}\n`,
+    };
   }
 
+  if (shared) {
+    writeSummary(env, SHARED_SUMMARY, log);
+    throw failure ?? new Error("the PR's head commit is on another branch of this repository; no status posted");
+  }
+
+  writeSummary(env, result.summary, log);
+  if (result.disableAutoMerge) {
+    try {
+      await api.disableAutoMerge(pr.node_id);
+    } catch (e) {
+      log(`could not turn off auto-merge: ${e.message}`);
+    }
+  }
   // Auto-merge goes on before the status: once the status is green the PR is
   // "clean" and GitHub refuses to enable auto-merge on it.
   if (result.enableAutoMerge) {
@@ -305,7 +391,6 @@ export async function main({ env = process.env, fetch = globalThis.fetch, cwd = 
     }
   }
   await api.postStatus(repo, headSha, { state: result.state, description: result.description, targetUrl });
-  writeSummary(env, result.summary);
   if (failure) throw failure;
   return result;
 }
