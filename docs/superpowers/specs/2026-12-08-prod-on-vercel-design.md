@@ -78,9 +78,10 @@ launch.
 - **Requests:** the page's only cross-origin requests stay Google Fonts.
 - **DNS:** Steven owns the DNS for spxrogers.com and adds the record
   himself.
-- **Repo:** it is private now (`main` unprotected, checked 2026-12-08) and
-  goes public at launch. GitHub offers branch rules and auto-merge to
-  free accounts on public repos; confirm both once the repo flips.
+- **Repo:** public since 2026-12-09.
+  - A scan of the history found no secrets.
+  - `main` is unprotected, there are no rulesets yet, and the repo setting
+    "Allow auto-merge" is off. It needs turning on (launch step 6).
 
 ## Approaches considered
 
@@ -418,10 +419,12 @@ The plan gives Steven exact values for every manual step.
    only.
 3. Steven links the Vercel project and sets the environment variables.
 4. Merge to `main`.
-5. **Audit git history for secrets before going public.** No findings are
-   expected. Then Steven makes the repo public.
-6. Steven adds a branch rule on `main`: require a PR, require `validate`,
-   allow auto-merge. Steven keeps a bypass for his own code changes.
+5. ~~Audit git history for secrets, then make the repo public.~~ Done
+   2026-12-09: the scan was clean and the repo is public. Secret
+   hygiene from here on: `.env*` is gitignored, and secrets live only in
+   Vercel.
+6. Steven turns on "Allow auto-merge" in repo settings and adds a branch
+   rule on `main`: require a PR and require `validate`. Steven keeps a bypass for his own code changes.
 7. Steven adds the domain in Vercel and the `beans` DNS record that Vercel
    shows.
 8. Smoke test on the live site: Steven rates a can from his phone, and a
