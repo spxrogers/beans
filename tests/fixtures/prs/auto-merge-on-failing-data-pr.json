@@ -1,5 +1,5 @@
 {
-  "name": "failing data PR that already has auto-merge on → failure, auto-merge turned off",
+  "name": "failing data PR that already has auto-merge on → failure, auto-merge left alone",
   "repo": "spxrogers/beans",
   "pr": {
     "number": 8,
@@ -56,6 +56,6 @@
     "state": "failure",
     "description": "data/ratings/beanfriend.jsonl: ratings are append-only (existing lines changed)",
     "enableAutoMerge": false,
-    "disableAutoMerge": true
+    "disableAutoMerge": false
   }
 }

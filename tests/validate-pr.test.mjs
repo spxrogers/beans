@@ -406,12 +406,54 @@ test("main: an error turning auto-merge off is logged, not fatal", async () => {
   assert.equal(api.calls.at(-1).body.state, "success");
 });
 
-test("main: no auto-merge call at all when the PR has none and the verdict is failure", async () => {
+test("main: a failing verdict leaves auto-merge that is already on alone", async () => {
   const { root, checkout, headSha } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 });
-  const { env } = envFor(root, checkout, forkPr(headSha));
+  const { env } = envFor(root, checkout, forkPr(headSha, "beanfriend", { auto_merge: { merge_method: "squash" } }));
   const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
-  await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
+  const r = await main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() });
+  assert.equal(r.state, "failure");
   assert.equal(api.calls.filter((c) => c.url.endsWith("/graphql")).length, 0);
+  assert.equal(api.calls.at(-1).body.state, "failure");
+});
+
+test("main: a check error on a bot PR with auto-merge on posts failure and leaves auto-merge alone", async () => {
+  const { root, checkout } = makeRepos({ "data/ratings/spxrogers.jsonl": L2 });
+  const missing = "c".repeat(40);
+  const botPr = {
+    ...forkPr(missing), user: { login: BOT }, auto_merge: { merge_method: "squash" },
+    head: { ref: "rating/spxrogers/2026-12-09T115900Z", sha: missing, repo: { full_name: "o/r" } },
+  };
+  const { env } = envFor(root, checkout, botPr);
+  const api = fakeApi();
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: checkout, now: NOW, log: logs() }), /not fetched/);
+  assert.deepEqual(api.calls.map((c) => new URL(c.url).pathname), [`/repos/o/r/statuses/${missing}`]);
+  assert.equal(api.calls[0].body.state, "failure");
+});
+
+test("main: when the shared-sha check itself can't run, nothing is posted", async () => {
+  const { root, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
+  const notARepo = fs.mkdtempSync(path.join(os.tmpdir(), "validate-pr-"));
+  tmpRoots.push(notARepo);
+  const { env, summary } = envFor(root, notARepo, forkPr(headSha, "beanfriend", { auto_merge: { merge_method: "squash" } }));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
+  const log = logs();
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: notARepo, now: NOW, log }));
+  assert.deepEqual(api.calls, []);
+  assert.match(fs.readFileSync(summary, "utf8"), /Could not tell whether/);
+  assert.match(log.lines.join("\n"), /could not check whether the head commit is shared/);
+});
+
+test("main: a shallow checkout counts as unknown, so nothing is posted", async () => {
+  const { root, headSha } = makeRepos({ "data/ratings/beanfriend.jsonl": L1 + L2 });
+  const shallow = path.join(root, "shallow");
+  git(root, "clone", "-q", "--depth", "1", `file://${path.join(root, "origin.git")}`, shallow);
+  const { env, summary } = envFor(root, shallow, forkPr(headSha));
+  const api = fakeApi({ users: { beanfriend: "2020-02-02T00:00:00Z" } });
+  const log = logs();
+  await assert.rejects(main({ env, fetch: api.fetch, cwd: shallow, now: NOW, log }), /could not check|shallow/);
+  assert.deepEqual(api.calls, []);
+  assert.match(fs.readFileSync(summary, "utf8"), /Could not tell whether/);
+  assert.match(log.lines.join("\n"), /shallow/);
 });
 
 test("gather: invalid UTF-8 in a data file fails with a clear error; a BOM is kept so the validator rejects it", () => {

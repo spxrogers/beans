@@ -139,8 +139,10 @@ export function runCheck({ pr, repo, files, mainState, now, botLogin, owner, acc
   const done = (state, errors, extra = {}) => {
     const description = statusDescription(extra.description ?? errors[0] ?? "validation failed");
     const enableAutoMerge = extra.enableAutoMerge ?? false;
-    // Only a passing data PR may keep auto-merge that someone already turned on.
-    const disableAutoMerge = Boolean(pr?.auto_merge) && !(state === "success" && extra.kind === "data");
+    // A green "code change" must not trip auto-merge someone already turned on. A failure
+    // blocks the merge by itself, and leaves auto-merge alone so a passing re-run of a
+    // bot PR (whose auto-merge only the server turns on) still merges.
+    const disableAutoMerge = Boolean(pr?.auto_merge) && state === "success" && extra.kind === "code";
     return { state, description, enableAutoMerge, disableAutoMerge, summary: summarize({ state, description, who, files, errors, ...extra }) };
   };
 
@@ -246,13 +248,19 @@ export function gather({ cwd, prNumber, headSha }) {
   return { files, mainState: { canIds, blocked, ratingFiles } };
 }
 
-// Remote-tracking branches (from the base checkout) whose history has sha. [] if sha isn't here at all.
+// Remote-tracking branches (from the base checkout) whose history has sha. [] if sha isn't
+// here at all. Throws when the answer can't be trusted: a shallow checkout has only the
+// branch it was made from, so other branches' commits would look unshared.
 export function containingRefs({ cwd, sha }) {
   const git = gitIn(cwd);
+  if (git("rev-parse", "--is-shallow-repository").toString("utf8").trim() !== "false") {
+    throw new Error("the checkout is shallow, so the branch list is incomplete");
+  }
   try {
-    git("cat-file", "-e", `${sha}^{commit}`);
-  } catch {
-    return [];
+    git("rev-parse", "--verify", "--quiet", `${sha}^{commit}`);
+  } catch (e) {
+    if (e.status === 1) return [];
+    throw e;
   }
   return git("for-each-ref", "--format=%(refname)", "--contains", sha, "refs/remotes/origin/")
     .toString("utf8").split("\n").filter(Boolean);
@@ -317,12 +325,27 @@ function writeSummary(env, text, log) {
   }
 }
 
-const SHARED_SUMMARY = "### validate: skipped\n\nThis PR's head commit is also on another branch of this repository, "
-  + "so no status was posted: it would land on that branch's PRs too.\n";
+const SKIPPED_SUMMARY = {
+  shared: "### validate: skipped\n\nThis PR's head commit is also on another branch of this repository, "
+    + "so no status was posted: it would land on that branch's PRs too.\n",
+  unknown: "### validate: skipped\n\nCould not tell whether this PR's head commit is also on another branch "
+    + "of this repository, so no status was posted.\n",
+};
+
+// "shared" | "not-shared" | "unknown" (the check itself failed).
+function shareState({ cwd, sha, pr, log }) {
+  try {
+    return shaIsShared(containingRefs({ cwd, sha }), pr) ? "shared" : "not-shared";
+  } catch (e) {
+    log(`could not check whether the head commit is shared: ${String(e?.message ?? e).split("\n")[0]}`);
+    return "unknown";
+  }
+}
 
 // Every run that knows the head sha ends with a posted status (the server
 // spots stuck PRs from commit statuses), unless that sha is shared with
-// another branch of the repo: then nothing is posted and the run fails.
+// another branch of the repo, or that can't be ruled out: then nothing is
+// posted and the run fails.
 export async function main({
   env = process.env, fetch = globalThis.fetch, cwd = process.cwd(), now = () => new Date(), log = console.error,
 } = {}) {
@@ -344,8 +367,8 @@ export async function main({
     const botLogin = env.BOT_LOGIN ?? "";
     const owner = String(env.OWNER_LOGIN ?? "").toLowerCase();
     const { files, mainState } = gather({ cwd, prNumber: pr.number, headSha });
-    shared = shaIsShared(containingRefs({ cwd, sha: headSha }), pr);
-    if (!shared) {
+    shared = shareState({ cwd, sha: headSha, pr, log });
+    if (shared === "not-shared") {
       const who = attributeLogin({ pr, botLogin });
       const needsAge = !who.error && who.login !== owner && LOGIN_RE.test(who.login ?? "");
       const accountCreatedAt = needsAge ? await api.createdAt(who.login) : null;
@@ -353,24 +376,19 @@ export async function main({
     }
   } catch (e) {
     failure = e;
-    if (shared === null) {
-      try {
-        shared = shaIsShared(containingRefs({ cwd, sha: headSha }), pr);
-      } catch (e2) {
-        log(`could not check whether the head commit is shared: ${e2.message}`);
-        shared = false;
-      }
-    }
+    shared ??= shareState({ cwd, sha: headSha, pr, log });
     const description = statusDescription(`check error: ${String(e?.message ?? e).split("\n")[0]}`);
     result = {
-      state: "failure", description, enableAutoMerge: false, disableAutoMerge: Boolean(pr.auto_merge),
+      state: "failure", description, enableAutoMerge: false, disableAutoMerge: false,
       summary: `### validate: failure\n\n**Result:** ${escapeHtml(description)}\n`,
     };
   }
 
-  if (shared) {
-    writeSummary(env, SHARED_SUMMARY, log);
-    throw failure ?? new Error("the PR's head commit is on another branch of this repository; no status posted");
+  if (shared !== "not-shared") {
+    writeSummary(env, SKIPPED_SUMMARY[shared], log);
+    throw failure ?? new Error(shared === "shared"
+      ? "the PR's head commit is on another branch of this repository; no status posted"
+      : "could not check whether the PR's head commit is on another branch; no status posted");
   }
 
   writeSummary(env, result.summary, log);

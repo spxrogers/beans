@@ -26,7 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # full history so the PR head's merge-base with the base is found
+          # Full history and every branch: merge-base needs the history, and the
+          # shared-sha check reads all branches from refs/remotes/origin/. A shallow
+          # or single-branch fetch would hide them; the script posts nothing when the
+          # checkout is shallow.
+          fetch-depth: 0
       - name: Validate the PR and post the validate status
         run: node .github/scripts/validate-pr.mjs
         env:
