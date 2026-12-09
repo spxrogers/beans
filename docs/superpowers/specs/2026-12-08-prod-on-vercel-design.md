@@ -205,15 +205,21 @@ author, with the App noted.
   - Delete a row: confirm, then `DELETE`.
   - **Clear all is removed.** It's too dangerous against the shared list.
   - Import JSON merges by `id` via `/api/import`.
-- **Migrating Steven's phone data:** when the owner is signed in and the
-  old `refried-index-v2` key holds rows that are missing from, or
-  different from, `beans.json`, show a one-time banner: "Found N cans
-  saved on this phone. Add them to the list?"
-  - Yes: `POST /api/import`.
-  - Either answer: mark migrated so the banner doesn't come back.
-  - Never delete the old key; leave it as a backup.
-  - Only rows migrate. Weights in the old key are ignored; the official
-    weights are the ones in `beans.json`.
+- **No browser-storage migration.** The only ratings outside the seed are
+  in an Apple Notes file (shared 2026-12-09 as a screen recording):
+  La Preferida, Ortega and Rosarita Vegetarian, with notes but no
+  numeric scores. They go into the initial `beans.json` as unscored rows
+  carrying their notes and can facts, and Steven scores them on the live
+  site. Unscored rows already show as "unranked". Notes as written:
+  - La Preferida (fat free): creamy without milk; good ingredients (bean,
+    water, salt only); good bean flavor.
+  - Ortega (fat free, 16 oz): fine bean flavor; needed to be thinned out;
+    not bad but not great; would get again but forgettable; high salt
+    content.
+  - Rosarita Vegetarian (16 oz, 470 mg sodium per 128 g, canola oil, 12
+    ingredients): no milk needed; good bean flavor; creamy; fun: whole
+    pintos in for texture; did not add seasoning; color: warm brown; can
+    taste: none.
 - **Escaping:** all row text already goes through `esc()`. Extend `esc` to
   also escape `'` and `>`, and pass `r.id` through it too, even though the
   server validates ids.
