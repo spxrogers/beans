@@ -43,8 +43,9 @@ function loadVercelHeaders() {
 // The API stub. Set `me` to a login to sign in. POST/PUT bodies collect in
 // `requests` (with the response sent). Writes answer like api/index.mjs: 201
 // with a fake PR, and for ratings the server-stamped `entry`. Put
-// {status, body} in `responses["METHOD /path"]` to answer a route differently,
-// and set `pendingStatus` for GET /api/ratings/pending.
+// {status, body, delay?} in `responses["METHOD /path"]` to answer a route
+// differently (delay in ms), and set `pendingStatus` for GET
+// /api/ratings/pending; `pendingAsks` counts those GETs.
 export function createApiStub({ owner = "spxrogers" } = {}) {
   let prNumber = 100;
   let lastTs = 0;
@@ -59,7 +60,9 @@ export function createApiStub({ owner = "spxrogers" } = {}) {
     requests: [],
     responses: {},
     pendingStatus: { state: "pending" },
+    pendingAsks: 0,
     reset() {
+      stub.pendingAsks = 0;
       stub.me = null;
       stub.requests = [];
       stub.responses = {};
@@ -78,6 +81,7 @@ export function createApiStub({ owner = "spxrogers" } = {}) {
         return res.end("stub sign-in");
       }
       if (req.method === "GET" && url.pathname === "/api/ratings/pending") {
+        stub.pendingAsks++;
         return stub.me ? send(200, stub.pendingStatus) : send(401, { error: "signin" });
       }
       if (req.method === "POST" || req.method === "PUT") {
@@ -96,6 +100,7 @@ export function createApiStub({ owner = "spxrogers" } = {}) {
         }
         const canned = stub.responses[key];
         if (canned) {
+          if (canned.delay) await new Promise((ok) => setTimeout(ok, canned.delay));
           record.response = canned.body;
           return send(canned.status, canned.body);
         }

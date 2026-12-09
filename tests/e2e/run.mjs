@@ -29,9 +29,11 @@ const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 // Every page records console errors and uncaught exceptions. Contexts are
 // closed by the runner's finally, so a failing check never leaks one.
 const opened = [];
-async function openPage(browser, opts, path, { ready = true } = {}) {
+// `init` runs in the page before its own script, e.g. to seed localStorage.
+async function openPage(browser, opts, path, { ready = true, init = null } = {}) {
   const context = await browser.newContext({ ...opts, acceptDownloads: true });
   opened.push(context);
+  if (init) await context.addInitScript(init.fn, init.arg);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.errors = [];
@@ -297,12 +299,33 @@ const CHECKS = [
     expect(await pipValue(page, "flavor") === "4", `after one tap ${await pipValue(page, "flavor")}`);
     expect(norm(await page.textContent("#shScore")) === "3.40", `header after 4: ${norm(await page.textContent("#shScore"))}`);
     await pip(page, "flavor", 4);
-    expect(await pipValue(page, "flavor") === "3.5", `after two taps ${await pipValue(page, "flavor")}`);
-    expect(await page.locator('#shBody .mpick[data-k="flavor"] button[data-n="4"].half').count() === 1, "pip 4 is not half-filled");
-    expect(norm(await page.textContent("#shScore")) === "3.15", `header after 3.5: ${norm(await page.textContent("#shScore"))}`);
+    expect(await pipValue(page, "flavor") === "4.5", `after two taps ${await pipValue(page, "flavor")}`);
+    expect(await page.locator('#shBody .mpick[data-k="flavor"] button.on').count() === 4, "4.5 should fill pips 1-4");
+    expect(await page.locator('#shBody .mpick[data-k="flavor"] button[data-n="5"].half').count() === 1, "pip 5 is not half-filled at 4.5");
+    expect(norm(await page.textContent("#pv-flavor")) === "4.5 of 5", `label ${norm(await page.textContent("#pv-flavor"))}`);
+    expect(norm(await page.textContent("#shScore")) === "3.65", `header after 4.5: ${norm(await page.textContent("#shScore"))}`);
     await clean(page, "rating sheet with a half pip");
     await pip(page, "flavor", 4);
     expect(await pipValue(page, "flavor") === "4", `after three taps ${await pipValue(page, "flavor")}`);
+    await pip(page, "seasoning", 5);
+    await pip(page, "seasoning", 5);
+    expect(await pipValue(page, "seasoning") === "5", `pip 5 tapped twice gives ${await pipValue(page, "seasoning")}`);
+    await pip(page, "finish", 1);
+    await pip(page, "finish", 1);
+    expect(await pipValue(page, "finish") === "1.5", `pip 1 tapped twice gives ${await pipValue(page, "finish")}`);
+    const geo = await page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect();
+      return [...document.querySelectorAll("#shBody .mrow")].map((row) => {
+        const pips = [...row.querySelectorAll(".mpick button")].map(r), clr = r(row.querySelector(".clr"));
+        return { small: pips.some((b) => b.width < 44 || b.height < 44), sameRow: Math.abs(clr.top + clr.height / 2 - (pips[0].top + pips[0].height / 2)) < 2 };
+      });
+    });
+    expect(geo.every((g) => !g.small), "a pip is smaller than 44×44");
+    expect(geo.every((g) => g.sameRow), "clear is not on the pips' row");
+    await page.click('#shBody [data-clear="seasoning"]');
+    await page.click('#shBody [data-clear="finish"]');
+    expect(await pipValue(page, "seasoning") === "", "clear did not blank seasoning");
+    await clean(page, "pips and clear");
     await page.click("#shDone");
     await page.waitForSelector("#sheet", { state: "hidden" });
     const sent = posts("/api/ratings");
@@ -351,12 +374,18 @@ const CHECKS = [
 
   ["server 400 keeps the sheet open and shows the reason", async (kind) => {
     api().me = "beanfriend";
-    api().responses["POST /api/ratings"] = { status: 400, body: { error: "invalid", details: ["flavor must be 1–5 in steps of 0.5"] } };
+    api().responses["POST /api/ratings"] = { status: 400, body: { error: "invalid", details: ["flavor must be 1–5 in steps of 0.5"] }, delay: 500 };
     const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
     await openCan(page, kind, "ortega");
     await pip(page, "flavor", 2);
-    await page.click("#shDone");
+    // Enter twice on Done, then Escape, while the first request is still in flight.
+    await page.focus("#shDone");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    expect(await page.isVisible("#sheet"), "Escape closed the sheet mid-write");
     await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("steps of 0.5"));
+    expect(posts("/api/ratings").length === 1, `double Enter sent ${posts("/api/ratings").length} POSTs`);
     expect(await toastText(page) === "flavor must be 1–5 in steps of 0.5", `toast says ${await toastText(page)}`);
     expect(await page.isVisible("#sheet"), "sheet closed on a 400");
     expect(await pipValue(page, "flavor") === "2", "the draft was lost");
@@ -455,24 +484,100 @@ const CHECKS = [
     await openCan(page, kind, "casa-fresca-pinto-refritos");
     expect(norm(await page.textContent("#shTitle")).includes("Casa Fresca"), "pending can sheet title");
     await clean(page, "pending new can sheet");
+    // Re-rate it before its PR merges: it must stay listed, and keep its facts for a Retry.
+    await pip(page, "texture", 3);
+    await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    const again = posts("/api/ratings")[1]?.body;
+    expect(JSON.stringify(again) === JSON.stringify({ can: "casa-fresca-pinto-refritos", s: { flavor: 5, texture: 3 }, tasted: today() }), `re-rate sent ${JSON.stringify(again)}`);
+    await page.waitForSelector(badgeSel(kind, "casa-fresca-pinto-refritos"));
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("refried-index-pending")));
+    expect(stored.length === 1 && stored[0].newCan?.brand === "Casa Fresca" && stored[0].s.texture === 3, `stored ${JSON.stringify(stored)}`);
+    await clean(page, "re-rated pending new can");
   }],
 
   ["a stuck rating shows the reason and Retry resubmits it", async (kind) => {
     api().me = "beanfriend";
-    api().pendingStatus = { state: "failed", pr: { number: 7, url: "https://github.com/example/beans/pull/7" }, reason: "the validate check failed" };
     const page = await openPage(browser, VIEWPORTS[kind], "/?view=community&poll=1");
+    await openCan(page, kind, "la-preferida");
+    await pip(page, "texture", 2);
+    await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
     await openCan(page, kind, "ortega");
     await pip(page, "texture", 3);
     await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    // Only Ortega's PR is stuck.
+    api().pendingStatus = { state: "failed", pr: posts("/api/ratings")[1].response.pr, reason: "the validate check failed" };
     await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("stuck"), null, { timeout: 9000 });
     expect((await toastText(page)).includes("the validate check failed"), `toast says ${await toastText(page)}`);
+    expect(norm(await page.textContent(badgeSel(kind, "ortega"))) === "stuck · retry", "Ortega's badge");
+    expect(norm(await page.textContent(badgeSel(kind, "la-preferida"))) === "pending · refrying", "La Preferida's entry was marked failed too");
     await openCan(page, kind, "ortega");
     expect(norm(await page.textContent("#shPend")).includes("the validate check failed"), "sheet does not say why");
     await clean(page, "stuck rating sheet");
     await page.click("#shRetry");
     await page.waitForSelector("#sheet", { state: "hidden" });
     const sent = posts("/api/ratings");
-    expect(sent.length === 2 && JSON.stringify(sent[1].body) === JSON.stringify(sent[0].body), `retry sent ${JSON.stringify(sent.map((r) => r.body))}`);
+    expect(sent.length === 3 && JSON.stringify(sent[2].body) === JSON.stringify(sent[1].body), `retry sent ${JSON.stringify(sent.map((r) => r.body))}`);
+    expect(norm(await page.textContent(badgeSel(kind, "ortega"))) === "pending · refrying", "badge after retry");
+  }],
+
+  ["a pending status keeps the badge, and the slow poll clears it later", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community&poll=1");
+    await openCan(page, kind, "ortega");
+    await pip(page, "flavor", 4);
+    await page.click("#shDone");
+    await page.waitForSelector(badgeSel(kind, "ortega"));
+    const { entry } = posts("/api/ratings")[0].response;
+    for (let i = 0; i < 40 && api().pendingAsks === 0; i++) await sleep(250);
+    expect(api().pendingAsks === 1, `asked /api/ratings/pending ${api().pendingAsks} times`);
+    await sleep(1000);
+    expect(norm(await page.textContent(badgeSel(kind, "ortega"))) === "pending · refrying", "badge changed on a pending status");
+    expect(!(await toastText(page)).includes("stuck"), "a pending status raised the stuck toast");
+    await clean(page, "pending status");
+    const beans = JSON.parse(readFileSync(beansPath(), "utf8"));
+    beans.ratings.push({ by: "beanfriend", can: "ortega", ts: entry.ts, s: entry.s });
+    await withBeans(JSON.stringify(beans), async () => {
+      await page.waitForSelector(badgeSel(kind, "ortega"), { state: "detached" });
+      await clean(page, "cleared by the slow poll");
+    });
+  }],
+
+  ["malformed and hostile refried-index-pending entries are dropped or shown as text", async (kind) => {
+    api().me = "beanfriend";
+    const now = Date.now(), ts = "2026-12-09T11:00:00Z";
+    const evil = `<img src=x onerror="window.__pwned=1">"'><script>window.__pwned=2</script>`;
+    const evilBrand = `<img src=x onerror="window.__pwned=4">`; // brand is capped at 60
+
+    const entries = [
+      null, "junk", 42, {}, [],
+      { by: "beanfriend", can: "ortega", ts: "yesterday", s: { flavor: 4 }, since: now },
+      { by: "someoneelse", can: "rosarita-vegetarian", ts, s: { flavor: 4 }, since: now },
+      { by: "beanfriend", can: "Not An Id", ts, s: { flavor: 4 }, since: now },
+      { by: "beanfriend", can: "la-preferida", ts, s: { flavor: 4 }, since: now - 8 * 864e5 },
+      { by: "beanfriend", can: "amys-trad", ts, s: "4", since: now },
+      { by: "beanfriend", can: "ortega", ts, s: { flavor: 4, texture: 7, junk: 3 }, notes: evil, since: now, pr: { number: 3, url: "javascript:window.__pwned=3" } },
+      { by: "beanfriend", can: "evil-can", ts, s: { flavor: 2 }, since: now, newCan: { brand: evilBrand, product: "</td><b>bold</b>", fatType: "Bacon", sodium: -5, extra: "x" } },
+    ];
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community", {
+      init: { fn: (e) => localStorage.setItem("refried-index-pending", JSON.stringify(e)), arg: entries },
+    });
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("refried-index-pending")));
+    expect(JSON.stringify(stored.map((p) => p.can).sort()) === JSON.stringify(["evil-can", "ortega"]), `kept ${JSON.stringify(stored)}`);
+    const ortega = stored.find((p) => p.can === "ortega"), can = stored.find((p) => p.can === "evil-can");
+    expect(JSON.stringify(ortega.s) === JSON.stringify({ flavor: 4 }) && ortega.pr === undefined, `ortega entry ${JSON.stringify(ortega)}`);
+    expect(JSON.stringify(can.newCan) === JSON.stringify({ brand: evilBrand, product: "</td><b>bold</b>" }), `new can facts ${JSON.stringify(can.newCan)}`);
+    await page.waitForSelector(badgeSel(kind, "evil-can"));
+    expect(norm(await page.textContent(kind === "desktop" ? '#grid tbody tr[data-id="evil-can"] td[data-k="brand"]' : '#cards .card[data-open="evil-can"] .t b')) === norm(evilBrand), "hostile brand not shown as text");
+    await openCan(page, kind, "ortega");
+    expect(await page.$eval("#sheet .rater .rn", (e) => e.textContent) === evil, "hostile note not shown as text");
+    expect(await page.locator('a[href^="javascript"]').count() === 0, "a javascript: link made it in");
+    expect(await page.evaluate(() => document.querySelectorAll("img").length) === 0, "an <img> from storage was rendered");
+    expect(!(await page.evaluate(() => [...document.querySelectorAll("b")].some((b) => b.textContent === "bold"))), "a <b> from storage was rendered");
+    expect(await page.evaluate(() => window.__pwned) === undefined, "hostile script ran");
+    await clean(page, "hostile pending entries");
   }],
 
   ["malformed beans.json: bad rows skipped, a broken file shows the friendly state", async (kind) => {
@@ -531,9 +636,9 @@ async function screenshots(dir) {
     server.api.me = "beanfriend";
     let page = await openPage(browser, { ...VIEWPORTS.mobile, deviceScaleFactor: 2 }, "/?view=community");
     await openCan(page, "mobile", "ortega");
-    await pip(page, "flavor", 4);
-    await pip(page, "flavor", 4);
-    await pip(page, "texture", 3);
+    await pip(page, "flavor", 3);
+    await pip(page, "flavor", 3);
+    await pip(page, "texture", 4);
     await shoot(page, "task-8-mobile-sheet-half-pip.png", false);
 
     server.api.me = null;

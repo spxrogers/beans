@@ -247,7 +247,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 .mrow .lbl{font-weight:700;font-size:.95rem}
 .mrow .lbl small{display:block;color:var(--ink2);font-weight:400;font-size:.74rem}
 .mpick{display:flex;gap:5px}
-.mpick button{width:40px;height:44px;border-radius:var(--r);border:2px solid var(--ink);background:var(--paper2);color:var(--ink2);font-weight:700;padding:0}
+.mpick button{width:44px;height:44px;border-radius:var(--r);border:2px solid var(--ink);background:var(--paper2);color:var(--ink2);font-weight:700;padding:0}
 .mpick button.on,.mpick button.half{color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
 .mpick button.on{background:var(--pc)}
 .mpick button.half{background:linear-gradient(90deg,var(--pc) 50%,var(--paper2) 50%)}
@@ -326,8 +326,12 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
   .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:13px 14px;border-radius:4px;color:var(--ink);font-weight:700}
   .menu button:active{background:var(--masa)}
   .method{padding:18px 14px 22px}
-  .mpick{gap:4px}
-  .mpick button{width:36px}
+  .mrow{grid-template-columns:1fr;gap:6px}
+  .mrow .lbl small{display:inline;margin-left:6px}
+  .mctl{gap:4px}
+  .mpick{flex:1;gap:4px}
+  .mpick button{flex:1;min-width:44px;width:auto}
+  .clr{min-width:44px}
   .toast{bottom:calc(88px + env(safe-area-inset-bottom))}
   .weights{grid-template-columns:1fr;padding:8px 14px 4px;gap:0}
   .wfoot{padding:10px 14px 18px}
@@ -782,17 +786,17 @@ function render(){
 }
 
 /* ---- writes: every one runs under the Refrying… overlay ---- */
-let refrying=0;
+let refrying=0,writing=0;
 function refryOn(label){const r=$("#refry");r.querySelector(".refry-txt").textContent=label||"Refrying";refrying++;r.classList.add("on")}
 function refryOff(){if(--refrying<=0){refrying=0;$("#refry").classList.remove("on")}}
 async function send(method,path,body){
-  refryOn();
+  writing++;refryOn();
   try{
     const res=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     let json=null;try{json=await res.json()}catch{}
     return {ok:res.ok,status:res.status,json};
   }catch{return {ok:false,status:0,json:null}}
-  finally{refryOff()}
+  finally{writing--;refryOff()}
 }
 /* The server's first validation message, as text, or the house apology. */
 const errText=j=>Array.isArray(j?.details)&&typeof j.details[0]==="string"&&j.details[0]?j.details[0].slice(0,200):"Didn't save. Try again.";
@@ -1003,7 +1007,7 @@ function openAdd(opener){
   shId=ADD;fillAdd();showSheet(opener);
 }
 function closeSheet(){
-  if(shId===null)return;
+  if(shId===null||writing)return; /* mid-write: a failure must find the draft still there */
   $("#sheet").classList.remove("on");$("#scrim").classList.remove("on");document.body.style.overflow="";shId=null;draft=null;
   if(location.hash==="#add")history.replaceState(history.state,"",location.pathname+location.search);
   if(shOpener&&shOpener.isConnected)shOpener.focus();
@@ -1021,10 +1025,10 @@ document.addEventListener("keydown",e=>{
   if(e.shiftKey&&(!inside||document.activeElement===first)){e.preventDefault();last.focus()}
   else if(!e.shiftKey&&(!inside||document.activeElement===last)){e.preventDefault();first.focus()}
 });
-/* Pip n: unset or another value -> n; n -> n-0.5 (pip n half-filled); n-0.5 -> n. Scores start at 1, so pip 1 has no half. */
+/* Pip n: another value -> n; n -> n+0.5 (pip n+1 half-filled); n+0.5 -> n. Scores stop at 5, so pip 5 has no half. */
 $("#shBody").addEventListener("click",e=>{
   const pip=e.target.closest(".mpick [data-n]");
-  if(pip&&draft){const k=pip.parentElement.dataset.k,n=+pip.dataset.n;draft.s[k]=draft.s[k]===n&&n>1?n-0.5:n;paintPips();paintHeader();return}
+  if(pip&&draft){const k=pip.parentElement.dataset.k,n=+pip.dataset.n;draft.s[k]=draft.s[k]===n&&n<5?n+0.5:n;paintPips();paintHeader();return}
   const clr=e.target.closest("[data-clear]");
   if(clr&&draft){delete draft.s[clr.dataset.clear];paintPips();paintHeader();return}
   const hit=e.target.closest("[data-hit]");
@@ -1040,8 +1044,10 @@ $("#shBody").addEventListener("input",e=>{
 
 /* ---- submitting ---- */
 function addPending(res,body){
-  const e=isObj(res?.entry)?res.entry:{};
-  const p=cleanPending({by:me.login,can:e.can??res?.canId,ts:e.ts,s:e.s,notes:e.notes,tasted:e.tasted,pr:res?.pr,newCan:body.newCan,since:Date.now(),state:"pending"});
+  const e=isObj(res?.entry)?res.entry:{},can=e.can??res?.canId;
+  /* Re-rating a can that so far exists only in a pending submission: keep its facts, or it would vanish from the list. */
+  const newCan=body.newCan??(data.cans.some(c=>c.id===can)?undefined:pendingFor(can)?.newCan);
+  const p=cleanPending({by:me.login,can,ts:e.ts,s:e.s,notes:e.notes,tasted:e.tasted,pr:res?.pr,newCan,since:Date.now(),state:"pending"});
   if(!p)return;
   pending=pending.filter(x=>x.can!==p.can).concat(p);
   savePending();statusAsked=false;schedulePoll();
@@ -1056,6 +1062,7 @@ async function submitRating(body,fallback){
   return true;
 }
 async function done(){
+  if(writing)return;
   if(!draft)return closeSheet();
   if(draft.kind==="add"){
     const {f,bad}=readFacts("nc-",false);
@@ -1072,13 +1079,16 @@ async function done(){
   return submitRating(body);
 }
 /* Resubmit a stuck entry exactly as it was sent. */
+/* A can that isn't on main yet goes again as newCan, or the server wouldn't know it. */
 function retry(p){
-  const body=p.newCan?{newCan:p.newCan,s:p.s}:{can:p.can,s:p.s};
+  if(writing)return;
+  const body=p.newCan&&!data.cans.some(c=>c.id===p.can)?{newCan:p.newCan,s:p.s}:{can:p.can,s:p.s};
   if(p.notes)body.notes=p.notes;
   if(p.tasted)body.tasted=p.tasted;
   return submitRating(body,p);
 }
 async function retract(id){
+  if(writing)return;
   const r=await send("POST","/api/ratings/retract",{can:id});
   if(!r.ok)return toast(errText(r.json),true);
   pending=pending.filter(p=>p.can!==id);savePending();
@@ -1086,10 +1096,12 @@ async function retract(id){
   toast("Retracted. Your rating leaves the list once the PR merges.",true);
 }
 async function moderate(body,msg){
+  if(writing)return;
   const r=await send("POST","/api/moderate",body);
   toast(r.ok?msg:errText(r.json),true);
 }
 async function saveFacts(id){
+  if(writing)return;
   const {f,bad}=readFacts("ef-",true);
   if(bad)return toast(`${bad} has to be a number, 0 or more.`,true);
   if(!f.brand||!f.product)return toast("Brand and product can't be blank.",true);
@@ -1098,17 +1110,18 @@ async function saveFacts(id){
 }
 
 /* ---- pending: poll beans.json until the PR's rating shows up ----
-   Every 20 s for 3 minutes after the newest submission, then ask the server once.
-   ?poll=1 shortens both, for the e2e checks only. */
-const POLL=new URLSearchParams(location.search).get("poll")==="1"?{every:250,window:5000}:{every:20000,window:180000};
+   Every 20 s for 3 minutes after the newest submission, then ask the server once, then
+   every 60 s while entries remain (they expire after a week). ?poll=1 shortens all three, for the e2e checks only. */
+const POLL=new URLSearchParams(location.search).get("poll")==="1"?{every:250,window:5000,slow:400}:{every:20000,window:180000,slow:60000};
 let pollTimer=null,statusAsked=false;
 function schedulePoll(){
   clearTimeout(pollTimer);pollTimer=null;
-  const live=pending.filter(p=>p.state==="pending");
+  const live=pending.filter(p=>p.state==="pending"&&Date.now()-p.since<WEEK);
   if(!me.login||!live.length)return;
   const left=Math.max(...live.map(p=>p.since))+POLL.window-Date.now();
   if(left>0)pollTimer=setTimeout(poll,Math.min(POLL.every,left));
   else if(!statusAsked)askStatus();
+  else pollTimer=setTimeout(poll,POLL.slow);
 }
 async function poll(){
   pollTimer=null;
@@ -1124,11 +1137,20 @@ async function askStatus(){
   statusAsked=true;
   let j=null;
   try{const r=await fetch("/api/ratings/pending",{cache:"no-store"});if(r.ok)j=await r.json()}catch{}
-  if(j?.state!=="failed")return; /* pending: keep the badge. merged: the deploy hasn't caught up yet. */
-  const reason=typeof j.reason==="string"&&j.reason?j.reason.slice(0,200):"the PR got stuck";
-  pending=pending.map(p=>p.state==="pending"?{...p,state:"failed",reason}:p);
-  savePending();render();paintSheet();
-  toast(`Your beans got stuck: ${reason}. Open the can to retry.`,true);
+  if(j?.state==="failed"){
+    /* Only the entries that went in the stuck PR; with no PR numbers stored, just the newest. */
+    const reason=typeof j.reason==="string"&&j.reason?j.reason.slice(0,200):"the PR got stuck";
+    const num=Number.isInteger(j.pr?.number)?j.pr.number:null,live=pending.filter(p=>p.state==="pending");
+    let hit=live.filter(p=>p.pr&&p.pr.number===num);
+    if(!hit.length){const bare=live.filter(p=>!p.pr);if(bare.length)hit=[bare.reduce((a,b)=>b.since>a.since?b:a)]}
+    if(hit.length){
+      pending=pending.map(p=>hit.includes(p)?{...p,state:"failed",reason}:p);
+      savePending();render();paintSheet();
+      toast(`Your beans got stuck: ${reason}. Open the can to retry.`,true);
+    }
+  }
+  /* pending: keep the badge. merged: the deploy hasn't caught up yet. Either way, keep checking slowly. */
+  schedulePoll();
 }
 
 /* ---- events ---- */
@@ -1168,6 +1190,7 @@ $(".modes").addEventListener("keydown",e=>{
 let wTimer=null;
 async function saveOfficialWeights(){
   wTimer=null;
+  if(writing){wTimer=setTimeout(saveOfficialWeights,1500);return}
   const r=await send("PUT","/api/weights",{...weights()});
   toast(r.ok?"Official weights saved. The podium follows once the PR merges.":errText(r.json),true);
 }

@@ -218,6 +218,37 @@ test("stuck PR with a can id that now exists re-points to the existing can", asy
   assert.equal(state.pull(fresh.number).mergeable, true);
 });
 
+test("retrying a stuck newCan rates the carried can instead of minting a -2 duplicate", async () => {
+  const { state, run, tick, now } = setup();
+  const a = await run("beanfriend", { type: "rate", newCan: { brand: "La Costeña", product: "Refried Pinto Beans" }, s: { flavor: 4 } });
+  const id = a.canId;
+  const first = state.prs[0];
+  state.setStatus(first.head.sha, { context: "validate", state: "failure", description: "something went sideways" });
+
+  tick(60);
+  // The page's Retry resends the same newCan body (case and spacing may drift).
+  const b = await run("beanfriend", { type: "rate", newCan: { brand: " la costeña ", product: "Refried  Pinto Beans" }, s: { flavor: 4 } });
+
+  assert.equal(first.state, "closed");
+  const fresh = state.prs[1];
+  assert.equal(b.entry.can, id);
+  assert.equal(b.canId, id);
+  const cans = state.prDiff(fresh.number).map((d) => d.path).filter((p) => p.startsWith("data/cans/"));
+  assert.deepEqual(cans, [`data/cans/${id}.json`], "exactly one can file, no -2 copy");
+  assert.equal(JSON.parse(state.file(fresh.head.ref, `data/cans/${id}.json`)).brand, "La Costeña", "the carried file is kept as it was");
+  assert.equal(state.file(fresh.head.ref, BF), line(a.entry) + line(b.entry));
+  assertCheckPasses(state, fresh.number, now());
+});
+
+test("a second newCan with a different product still gets its own id", async () => {
+  const { state, run, now } = setup();
+  const newCan = { brand: "La Costeña", product: "Refried Pinto Beans" };
+  const a = await run("beanfriend", { type: "rate", newCan, s: { flavor: 4 } });
+  const b = await run("beanfriend", { type: "rate", newCan: { brand: "La Costeña", product: "Refried Black Beans" }, s: { flavor: 3 } });
+  assert.notEqual(b.canId, a.canId, "a different product is a different can");
+  assertCheckPasses(state, state.prs[0].number, now());
+});
+
 test("the validate check fails an open PR whose file main has since deleted", async () => {
   const { state, run, now } = setup();
   await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
