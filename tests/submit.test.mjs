@@ -8,7 +8,7 @@ import { createGitHub } from "../lib/github.mjs";
 import { submit, pendingStatus } from "../lib/submit.mjs";
 import { createHandler } from "../api/index.mjs";
 import { signSession } from "../lib/session.mjs";
-import { validateChange } from "../lib/validate.mjs";
+import { runCheck, attributeLogin } from "../.github/scripts/validate-pr.mjs";
 
 const ROOT = path.resolve(new URL(".", import.meta.url).pathname, "..");
 function readTree(dir) {
@@ -63,22 +63,33 @@ function setup(extraSeed = {}, opts = {}) {
   return { state: fake.state, fetch: fake.fetch, run, pending, call, tick, now };
 }
 
-// What the validate check (Task 6) would see: merge-base..head paths, main's current file as before.
+// What the validate check (Task 6) decides, using its real runCheck: merge-base..head
+// paths, main's current file as before, the PR head's file as after.
 function checkPr(state, number, now) {
   const files = state.prDiff(number).map((d) => ({
     path: d.path,
-    status: d.main === undefined ? "added" : d.head === undefined ? "removed" : "modified",
+    status: d.head === undefined ? "removed" : d.main === undefined ? "added" : "modified",
     before: d.main ?? null,
     after: d.head ?? null,
+    mode: d.head === undefined ? null : "100644",
   }));
-  const pr = state.prs.find((p) => p.number === number);
-  const login = pr.head.ref.split("/")[1];
-  const canIds = new Set(Object.keys(state.tree("main")).filter((p) => p.startsWith("data/cans/")).map((p) => p.slice(10, -5)));
-  return validateChange({
-    files, login, owner: "spxrogers", now, canIds,
-    blocked: new Set(JSON.parse(state.file("main", "data/blocked.json"))),
-    accountCreatedAt: new Date(USERS[login]),
+  const pr = state.pull(number);
+  const main = Object.entries(state.tree("main"));
+  const canIds = main.map(([p]) => /^data\/cans\/([^/]+)\.json$/.exec(p)?.[1]).filter(Boolean);
+  const ratingFiles = new Map(main.flatMap(([p, text]) => {
+    const m = /^data\/ratings\/([^/]+)\.jsonl$/.exec(p);
+    return m ? [[m[1], text]] : [];
+  }));
+  const { login } = attributeLogin({ pr, botLogin: BOT });
+  return runCheck({
+    pr, files, now, botLogin: BOT, owner: "spxrogers",
+    mainState: { canIds, blocked: JSON.parse(state.file("main", "data/blocked.json")), ratingFiles },
+    accountCreatedAt: USERS[login] ? new Date(USERS[login]) : null,
   });
+}
+function assertCheckPasses(state, number, now) {
+  const r = checkPr(state, number, now);
+  assert.deepEqual([r.state, r.description, r.enableAutoMerge], ["success", "data ok, merging", false], r.summary);
 }
 
 test("rate an existing can opens one PR on rating/spxrogers/…, appends one line, enables auto-merge", async () => {
@@ -99,7 +110,7 @@ test("rate an existing can opens one PR on rating/spxrogers/…, appends one lin
   assert.equal(state.file(pr.head.ref, SPX), SEED[SPX] + line(entry));
   assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [SPX]);
   assert.equal(state.file("main", SPX), SEED[SPX], "main untouched until merge");
-  assert.ok(checkPr(state, pr.number, now()).ok);
+  assertCheckPasses(state, pr.number, now());
 
   state.setStatus(pr.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
   assert.equal(pr.merged, true, "auto-merge fires once validate passes");
@@ -124,7 +135,7 @@ test("second and third submissions append to the same open PR in order", async (
     "@spxrogers adds notes on H-E-B Texas Style Refried Charro Beans",
   ]);
   assert.equal(pr.title, "@spxrogers rates Ortega Fat Free Refried Beans: 4.00");
-  assert.ok(checkPr(state, pr.number, now()).ok);
+  assertCheckPasses(state, pr.number, now());
   assert.deepEqual([...state.branches.keys()].sort(), ["main", "rating/spxrogers/2026-12-09T120000Z"]);
 });
 
@@ -147,7 +158,7 @@ test("new can creates data/cans/<slug>.json with addedBy and the rating points t
   assert.equal(state.file(pr.head.ref, BF), line(r.entry));
   assert.deepEqual(state.commitsOn(pr.number).map((x) => x.path), [`data/cans/${id}.json`, BF], "can file first");
   assert.equal(pr.title, "@beanfriend rates La Costeña Refried Pinto Beans: 3.60");
-  assert.ok(checkPr(state, pr.number, now()).ok);
+  assertCheckPasses(state, pr.number, now());
 });
 
 test("stuck PR (validate failure) is closed with a comment and valid lines are carried to a fresh PR", async () => {
@@ -176,7 +187,7 @@ test("stuck PR (validate failure) is closed with a comment and valid lines are c
   assert.deepEqual(c.pr, { number: fresh.number, url: fresh.html_url });
   assert.equal(state.file(fresh.head.ref, BF), line(b.entry) + line(c.entry), "a dropped, b carried, c appended");
   assert.equal(fresh.auto_merge?.merge_method, "squash");
-  assert.ok(checkPr(state, fresh.number, now()).ok);
+  assertCheckPasses(state, fresh.number, now());
 });
 
 test("stuck PR with a can id that now exists re-points to the existing can", async () => {
@@ -199,7 +210,7 @@ test("stuck PR with a can id that now exists re-points to the existing can", asy
   assert.equal(state.file(fresh.head.ref, `data/cans/${id}.json`), annCan);
   assert.equal(state.file(fresh.head.ref, BF), line(a.entry) + line(b.entry));
   assert.equal(JSON.parse(state.file(fresh.head.ref, BF).split("\n")[0]).can, id);
-  assert.ok(checkPr(state, fresh.number, now()).ok);
+  assertCheckPasses(state, fresh.number, now());
   assert.equal(state.pull(fresh.number).mergeable, true);
 });
 
@@ -245,7 +256,7 @@ test("owner remove deletes exactly that line from the other user's file", async 
   assert.equal(pr.title, "Remove @beanfriend's 2026-12-05T11:00:00Z entry");
   assert.equal(state.file(pr.head.ref, BF), line(lines[0]) + line(lines[2]));
   assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), [BF]);
-  assert.ok(checkPr(state, pr.number, now()).ok);
+  assertCheckPasses(state, pr.number, now());
 
   const missing = await call("spxrogers", "POST", "/api/moderate", { action: "remove", who: "beanfriend", ts: "2026-12-05T11:00:00Z" });
   assert.equal(missing.status, 404);
@@ -320,7 +331,7 @@ test("owner edits a can, sets weights and blocks a login, all collected in one P
   assert.deepEqual(ortega, { ...JSON.parse(SEED["data/cans/ortega.json"]), price: 2.49, store: "H-E-B" });
   assert.equal(state.file(pr.head.ref, "data/weights.json"), '{"flavor":3,"seasoning":2,"texture":2,"finish":2,"doctor":0}\n');
   assert.deepEqual(JSON.parse(state.file(pr.head.ref, "data/blocked.json")), ["spammer"]);
-  assert.ok(checkPr(state, pr.number, now()).ok);
+  assertCheckPasses(state, pr.number, now());
 
   const badWeights = await call("spxrogers", "PUT", "/api/weights", { flavor: 9, seasoning: 2, texture: 2, finish: 2, doctor: 1 });
   assert.equal(badWeights.status, 400);
@@ -414,5 +425,5 @@ test("carry-over does not bring back a line the owner removed on main while the 
   assert.equal(first.state, "closed");
   const fresh = state.prs[1];
   assert.equal(state.file(fresh.head.ref, BF), line(old[0]) + line(a.entry) + line(b.entry), "the removed line stays removed");
-  assert.ok(checkPr(state, fresh.number, now()).ok);
+  assertCheckPasses(state, fresh.number, now());
 });

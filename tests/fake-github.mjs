@@ -215,7 +215,7 @@ export function createFakeGitHub(seedFiles, {
       const pr = {
         number, node_id: `PR_node_${number}`, html_url: `https://github.com/${repo}/pull/${number}`,
         state: "open", title, body: text, user: { login: botLogin },
-        head: { ref: head, sha: branches.get(head) }, base: { ref: base, sha: branches.get(base) },
+        head: { ref: head, sha: branches.get(head), repo: { full_name: repo } }, base: { ref: base, sha: branches.get(base), repo: { full_name: repo } },
         merged: false, merged_at: null, auto_merge: null, created_at: now, updated_at: now, comments: [],
       };
       prs.push(pr);

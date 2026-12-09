@@ -1,0 +1,52 @@
+{
+  "name": "missing BOT_LOGIN → failure",
+  "pr": {
+    "number": 8,
+    "node_id": "PR_kw8",
+    "user": {
+      "login": "beanfriend"
+    },
+    "head": {
+      "ref": "patch-1",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": {
+        "full_name": "beanfriend/beans"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "repo": {
+        "full_name": "spxrogers/beans"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "data/ratings/beanfriend.jsonl",
+      "status": "modified",
+      "before": "{\"ts\":\"2026-12-01T10:00:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":3}}\n",
+      "after": "{\"ts\":\"2026-12-01T10:00:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":3}}\n{\"ts\":\"2026-12-09T11:59:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":4,\"texture\":3},\"notes\":\"better the second time\"}\n",
+      "mode": "100644"
+    }
+  ],
+  "mainState": {
+    "canIds": [
+      "ortega",
+      "heb-charro"
+    ],
+    "blocked": [],
+    "ratingFiles": {
+      "spxrogers": "{\"ts\":\"2026-12-08T18:00:00Z\",\"can\":\"heb-charro\",\"s\":{\"flavor\":4,\"seasoning\":5}}\n",
+      "beanfriend": "{\"ts\":\"2026-12-01T10:00:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":3}}\n"
+    }
+  },
+  "now": "2026-12-09T12:00:00Z",
+  "botLogin": "",
+  "owner": "spxrogers",
+  "accountCreatedAt": "2020-02-02T00:00:00Z",
+  "expect": {
+    "state": "failure",
+    "description": "BOT_LOGIN is not set",
+    "enableAutoMerge": false
+  }
+}

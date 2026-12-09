@@ -1,0 +1,35 @@
+# Rule this workflow enforces: NEVER CHECK OUT, INSTALL OR RUN PR CODE.
+# pull_request_target runs with a write token, so only the base branch is
+# checked out (checkout has no `ref`). The PR head is fetched as git objects
+# and its files are read with git and parsed as text; the validator and this
+# script come from the base. No npm install, no actions that take PR input.
+name: validate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: validate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so the PR head's merge-base with the base is found
+      - name: Validate the PR and post the validate status
+        run: node .github/scripts/validate-pr.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BOT_LOGIN: ${{ vars.BOT_LOGIN }}
+          OWNER_LOGIN: ${{ vars.OWNER_LOGIN }}
