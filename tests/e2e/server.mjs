@@ -40,13 +40,31 @@ function loadVercelHeaders() {
   return (cfg.headers ?? []).map((h) => ({ re: sourceToRegExp(h.source), headers: h.headers ?? [] }));
 }
 
-// The API stub. Set `me` to a login to sign in; POST/PUT bodies collect in
-// `requests`, and each write gets 201 with a fake PR.
+// The API stub. Set `me` to a login to sign in. POST/PUT bodies collect in
+// `requests` (with the response sent). Writes answer like api/index.mjs: 201
+// with a fake PR, and for ratings the server-stamped `entry`. Put
+// {status, body} in `responses["METHOD /path"]` to answer a route differently,
+// and set `pendingStatus` for GET /api/ratings/pending.
 export function createApiStub({ owner = "spxrogers" } = {}) {
   let prNumber = 100;
+  let lastTs = 0;
+  // Whole seconds, strictly increasing, like submit()'s nextTs.
+  const nextTs = () => {
+    lastTs = Math.max(Math.floor(Date.now() / 1000) * 1000, lastTs + 1000);
+    return new Date(lastTs).toISOString().replace(".000Z", "Z");
+  };
+  const slug = (c) => `${c?.brand ?? ""} ${c?.product ?? ""}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "can";
   const stub = {
     me: null,
     requests: [],
+    responses: {},
+    pendingStatus: { state: "pending" },
+    reset() {
+      stub.me = null;
+      stub.requests = [];
+      stub.responses = {};
+      stub.pendingStatus = { state: "pending" };
+    },
     async handle(req, res, url) {
       const send = (status, body) => {
         res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -59,15 +77,42 @@ export function createApiStub({ owner = "spxrogers" } = {}) {
         res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
         return res.end("stub sign-in");
       }
+      if (req.method === "GET" && url.pathname === "/api/ratings/pending") {
+        return stub.me ? send(200, stub.pendingStatus) : send(401, { error: "signin" });
+      }
       if (req.method === "POST" || req.method === "PUT") {
         const chunks = [];
         for await (const c of req) chunks.push(c);
         const text = Buffer.concat(chunks).toString("utf8");
         let body = text;
         try { body = JSON.parse(text); } catch { /* keep raw text */ }
-        stub.requests.push({ method: req.method, path: url.pathname, body });
+        const key = `${req.method} ${url.pathname}`;
+        const record = { method: req.method, path: url.pathname, body, origin: req.headers.origin ?? null };
+        stub.requests.push(record);
+        if (key === "POST /api/auth/logout") {
+          stub.me = null;
+          res.writeHead(204, { "Cache-Control": "no-store" });
+          return res.end();
+        }
+        const canned = stub.responses[key];
+        if (canned) {
+          record.response = canned.body;
+          return send(canned.status, canned.body);
+        }
+        if (!stub.me) return send(401, { error: "signin" });
         prNumber++;
-        return send(201, { pr: { number: prNumber, url: `https://github.com/example/beans/pull/${prNumber}` } });
+        const out = { pr: { number: prNumber, url: `https://github.com/example/beans/pull/${prNumber}` } };
+        if (key === "POST /api/ratings" && body && typeof body === "object") {
+          const can = typeof body.can === "string" ? body.can : slug(body.newCan);
+          out.entry = { ts: nextTs(), can, s: body.s ?? {} };
+          if (body.notes) out.entry.notes = body.notes;
+          if (body.tasted) out.entry.tasted = body.tasted;
+          if (body.newCan) out.canId = can;
+        } else if (key === "POST /api/ratings/retract" && body && typeof body === "object") {
+          out.entry = { ts: nextTs(), can: body.can, retract: true };
+        }
+        record.response = out;
+        return send(201, out);
       }
       return send(404, { error: "not-found" });
     },

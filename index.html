@@ -113,18 +113,22 @@ tbody tr.top1 td{background:#FFF1BF}
 td.sticky,th.sticky{position:sticky;left:0;z-index:2;background:var(--paper2);width:52px;min-width:52px;max-width:52px}
 thead th.sticky{z-index:4;background:var(--masa)}
 thead th.group.sticky{background:var(--ink)}
-td.sticky2,th.sticky2{position:sticky;left:52px;z-index:2;background:var(--paper2);border-right:2px solid var(--ink)}
-thead th.sticky2{z-index:4;background:var(--masa)}
+/* rank, brand and the weighted score stay put while the facts scroll */
+td.sticky2,th.sticky2{position:sticky;left:52px;z-index:2;background:var(--paper2);width:150px;min-width:150px;max-width:150px}
+td.sticky3,th.sticky3{position:sticky;left:202px;z-index:2;background:var(--paper2);border-right:2px solid var(--ink);width:150px;min-width:150px}
+#grid.community td.sticky3,#grid.community th.sticky3{width:230px;min-width:230px}
+thead th.sticky2,thead th.sticky3{z-index:4;background:var(--masa)}
 thead th.group.sticky2{background:var(--teal)}
-tbody tr:hover td.sticky,tbody tr:hover td.sticky2{background:#FFF9EC}
-tbody tr.top1 td.sticky,tbody tr.top1 td.sticky2{background:#FFF1BF}
+thead th.group.sticky3{background:var(--cobalt)}
+tbody tr:hover td.sticky,tbody tr:hover td.sticky2,tbody tr:hover td.sticky3{background:#FFF9EC}
+tbody tr.top1 td.sticky,tbody tr.top1 td.sticky2,tbody tr.top1 td.sticky3{background:#FFF1BF}
 tbody tr{cursor:pointer}
 tbody tr:focus{outline:none}
 tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--cobalt),inset 0 -2px 0 var(--cobalt)}
 .txt{padding:0 10px;white-space:nowrap;color:var(--ink)}
 .txt.num{text-align:right;font-variant-numeric:tabular-nums}
 .txt.cat{text-align:center}
-.txt.brand{font-weight:700;min-width:130px}
+.txt.brand{font-weight:700;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .txt.product{min-width:220px}
 .txt.notes{max-width:340px;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
 .txt.empty{color:var(--ink3)}
@@ -166,7 +170,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 .kbd{font-size:.78rem;padding:1px 6px;border:1.5px solid var(--ink);border-radius:4px;background:var(--paper);box-shadow:1px 1px 0 var(--ink)}
 
 /* toast + footer */
-.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:var(--r);font-weight:700;pointer-events:none;transition:.3s;z-index:40;box-shadow:3px 3px 0 var(--mari)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;width:max-content;max-width:min(560px,calc(100vw - 32px));text-align:center;overflow-wrap:anywhere;background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:var(--r);font-weight:700;pointer-events:none;transition:.3s;z-index:41;box-shadow:3px 3px 0 var(--mari)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .foot{margin-top:22px;color:var(--ink2);font-size:.84rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 
@@ -206,7 +210,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 .sheet-h .live small{display:block;color:var(--ink2);font-size:.76rem;font-weight:700;margin-top:2px}
 .sheet-b{overflow:auto;padding:14px 14px 40px;-webkit-overflow-scrolling:touch}
 .sheet h4{font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1rem;color:var(--terra);margin:24px 0 8px}
-.sheet h4:first-child{margin-top:2px}
+.sheet-b>h4:first-child{margin-top:2px}
 .sheet h4 small{font-family:"Karla",sans-serif;color:var(--ink2);font-size:.85rem}
 .shtitle{margin:2px 0 0;line-height:1.15}
 .shtitle b{display:block;font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1.5rem;color:var(--ink)}
@@ -244,12 +248,31 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 .mrow .lbl small{display:block;color:var(--ink2);font-weight:400;font-size:.74rem}
 .mpick{display:flex;gap:5px}
 .mpick button{width:40px;height:44px;border-radius:var(--r);border:2px solid var(--ink);background:var(--paper2);color:var(--ink2);font-weight:700;padding:0}
-.mpick[data-v="1"] button:nth-child(-n+1),.mpick[data-v="2"] button:nth-child(-n+2),.mpick[data-v="3"] button:nth-child(-n+3),.mpick[data-v="4"] button:nth-child(-n+4),.mpick[data-v="5"] button:nth-child(-n+5){color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
-.mpick[data-v="1"] button:nth-child(-n+1){background:var(--s1);color:#fff}
-.mpick[data-v="2"] button:nth-child(-n+2){background:var(--s2)}
-.mpick[data-v="3"] button:nth-child(-n+3){background:var(--s3)}
-.mpick[data-v="4"] button:nth-child(-n+4){background:var(--s4)}
-.mpick[data-v="5"] button:nth-child(-n+5){background:var(--s5);color:#fff}
+.mpick button.on,.mpick button.half{color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.mpick button.on{background:var(--pc)}
+.mpick button.half{background:linear-gradient(90deg,var(--pc) 50%,var(--paper2) 50%)}
+.mpick[data-c="1"] button.on,.mpick[data-c="5"] button.on{color:#fff}
+.mrow{grid-template-columns:minmax(0,1fr) auto}
+.mrow .lbl{overflow-wrap:anywhere}
+.mctl{display:flex;align-items:center;gap:6px}
+.linkbtn{border:0;background:none;padding:0;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.linkbtn.danger{color:var(--terra)}
+.clr{font-size:.78rem;color:var(--ink2);min-height:44px;padding:0 2px}
+.pend{display:inline-block;font-size:.7rem;font-weight:700;line-height:1.5;padding:0 7px;border:1.5px solid var(--ink);border-radius:99px;background:var(--mari);color:var(--ink);white-space:nowrap;vertical-align:middle;font-family:"Karla",sans-serif}
+.pend.failed{background:var(--terra);color:#fff}
+.pendbox{background:var(--paper2);border:2px dashed var(--ink);border-radius:var(--r);padding:10px 12px;margin:0 0 4px;overflow-wrap:anywhere}
+.pendbox .btn{margin-top:8px}
+.confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.confirm .btn{padding:6px 12px}
+.ract{margin-top:8px;font-size:.84rem}
+.hits{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.hit{display:block;width:100%;min-height:44px;text-align:left;background:var(--paper2);border:2px solid var(--ink);border-radius:var(--r);padding:7px 12px;box-shadow:2px 2px 0 var(--ink)}
+.hit b,.hit span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hit span{color:var(--ink2);font-size:.85rem}
+.rowbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.facts.small{margin-top:12px}
+.signhint{margin:14px 0 0;color:var(--ink2)}
+.f .fld label .req{color:var(--terra)}
 .sheet-f{display:flex;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--ink);background:var(--masa)}
 .sheet-f .btn{flex:1;text-align:center;padding:13px}
 @media (min-width:801px){
@@ -303,6 +326,9 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
   .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:13px 14px;border-radius:4px;color:var(--ink);font-weight:700}
   .menu button:active{background:var(--masa)}
   .method{padding:18px 14px 22px}
+  .mpick{gap:4px}
+  .mpick button{width:36px}
+  .toast{bottom:calc(88px + env(safe-area-inset-bottom))}
   .weights{grid-template-columns:1fr;padding:8px 14px 4px;gap:0}
   .wfoot{padding:10px 14px 18px}
   .foot{font-size:.78rem}
@@ -317,7 +343,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 .refry-box{background:var(--paper,#fff7ea);border:2px solid #2b1608;border-radius:18px;padding:18px 26px 14px;box-shadow:6px 6px 0 #2b1608;text-align:center}
 .refry-bean svg{width:96px;height:96px;display:block;margin:0 auto}
 .refry-txt{font-weight:700;margin-top:4px;font-size:1.05rem}
-.refry-txt::after{content:"";animation:ell 1.2s steps(4,end) infinite}
+.refry-txt::after{content:"…";animation:ell 1.2s steps(4,end) infinite}
 @keyframes ell{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .empty-state .bean svg{width:120px;height:120px;display:block;margin:0 auto 10px}
 </style>
@@ -334,7 +360,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 <section class="hero">
   <div>
     <h2>Every can gets a fair shake. Score it, weigh it, crown it.</h2>
-    <p>Score each can 1 to 5 in five categories, then decide what matters: bean flavor counts triple, and a tinny finish drags down everything else. The podium reshuffles the moment you change your mind.</p>
+    <p>Signed-in tasters score each can 1 to 5 in five categories. Everyone gets to decide what matters: bean flavor counts triple, a tinny finish drags down everything else, and the podium reshuffles the moment you change your mind.</p>
   </div>
   <div class="podwrap">
     <div class="modes" role="radiogroup" aria-label="Ratings">Ratings: <button role="radio" data-mode="spx">spx</button> <span class="sw" aria-hidden="true">(x|o)</span> <button role="radio" data-mode="community">community</button></div>
@@ -364,7 +390,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
 <section class="panel" id="tab-weights" hidden>
   <h3 class="wlabel" id="wLabel">Your weights (just for you)</h3>
   <div class="weights" id="weights"></div>
-  <div class="wfoot"><span>Total weight <b id="wTotal"></b>. Weights are relative, so 0 sends a category home early. Moving these re-ranks the cans in this browser only.</span><button class="btn" id="btnWReset">Back to Steven's weights</button></div>
+  <div class="wfoot"><span>Total weight <b id="wTotal"></b>. Weights are relative, so 0 sends a category home early. <span id="wNote">Moving these re-ranks the cans in this browser only.</span></span><button class="btn" id="btnWReset">Back to Steven's weights</button></div>
 </section>
 
 <section class="panel" id="tab-method" hidden>
@@ -394,7 +420,7 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
   </div>
 </section>
 
-<footer class="foot"><span>Refried Index is a personal taste test. No bean paid for placement.</span><span><span id="saved">Loading the beans…</span> · <a id="signin" href="/api/auth/login?return=%2F">Sign in with GitHub</a></span></footer>
+<footer class="foot"><span>Refried Index is a personal taste test. No bean paid for placement.</span><span><span id="saved">Loading the beans…</span> · <span id="who"><a id="signin" href="/api/auth/login?return=%2F">Sign in with GitHub</a></span></span></footer>
 </div>
 <div class="fab"><button class="btn primary" id="fabAdd">+ Add a can</button><button class="btn more" id="fabMore" aria-label="More">⋯</button></div>
 <div class="menu" id="menu"><button data-act="json">Export JSON</button><button data-act="csv">Export CSV</button></div>
@@ -460,8 +486,8 @@ tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--coba
   </g>
 </svg>
 </template>
-<div class="refry" id="refry" aria-live="polite"><div class="refry-box"><div class="refry-bean"></div><div class="refry-txt">Refrying…</div></div></div>
-<div class="toast" id="toast"></div>
+<div class="refry" id="refry" aria-live="polite"><div class="refry-box"><div class="refry-bean"></div><div class="refry-txt">Refrying</div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const CATS=[
@@ -480,15 +506,22 @@ const FACTS=[
  ["netWt","Net oz","Net weight","num"],["price","Price $","Price","num"],["store","Store","Store","text"],
 ];
 const UNIT={sodium:v=>v+" mg",serving:v=>v+" g",netWt:v=>v+" oz",price:v=>"$"+v.toFixed(2)};
-/* localStorage holds only the sort, the visitor's weights and pending submissions (refried-index-pending, Task 8) */
-const LS={sort:"refried-index-sort",weights:"refried-index-myweights"};
+/* localStorage holds only the sort, the visitor's weights and this person's submissions that haven't merged yet */
+const LS={sort:"refried-index-sort",weights:"refried-index-myweights",pending:"refried-index-pending"};
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const lsSet=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const validWeights=w=>w&&typeof w==="object"&&CAT_KEYS.every(k=>Number.isInteger(w[k])&&w[k]>=0&&w[k]<=5)?Object.fromEntries(CAT_KEYS.map(k=>[k,w[k]])):null;
 const SORT_KEYS=["rank","tasted","ppo","score","notes",...FACTS.map(f=>f[0]),...CAT_KEYS];
 const validSort=s=>s&&SORT_KEYS.includes(s.key)&&typeof s.asc==="boolean"?{key:s.key,asc:s.asc}:null;
 
+/* Mirrors of lib/schema.mjs, only what the page needs. The server is the authority. */
+const LOGIN_RE=/^[a-z0-9](?:[a-z0-9-]{0,38})$/,CAN_ID_RE=/^[a-z0-9-]{1,48}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
+const NOTES_MAX=500;
+const CAN_ENUMS={beanType:["","Pinto","Black","Mixed","Other"],fatType:["","Lard","Vegetable oil","None","Other"]};
+const TEXT_MAX={brand:60,product:100,store:60};
+
 let data=null; /* /data/beans.json: {version, owner, builtAt, weights, cans, ratings} */
+let me={login:null,isOwner:false}; /* from GET /api/me */
 let mode=new URLSearchParams(location.search).get("view")==="community"?"community":"spx";
 let sort=validSort(lsGet(LS.sort))||{key:"rank",asc:true};
 let myWeights=validWeights(lsGet(LS.weights)); /* null: Steven's official weights */
@@ -526,8 +559,14 @@ function h(tag,props,...kids){
   for(const c of kids.flat(Infinity)){if(c==null||c===false)continue;el.append(c instanceof Node?c:String(c))}
   return el;
 }
-let tt;const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)};
+let tt;const toast=(m,long)=>{const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),long?4500:1800)};
 const loginUrl=()=>"/api/auth/login?return="+encodeURIComponent(location.pathname+location.search);
+/* Back to this page with #add, so the add sheet opens after sign-in. On / that is exactly return=/%23add. */
+const addLoginUrl=()=>"/api/auth/login?return="+encodeURIComponent(location.pathname+location.search+"#add").replace(/%2F/g,"/");
+const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const isHalf=v=>isNum(v)&&v>=1&&v<=5&&v*2===Math.round(v*2);
+const pad2=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`};
 const isNum=v=>typeof v==="number"&&Number.isFinite(v);
 const ppo=c=>isNum(c.price)&&isNum(c.netWt)&&c.netWt>0?c.price/c.netWt:null;
 const fmtScore=v=>v===null?"–":v.toFixed(2);
@@ -537,14 +576,77 @@ const scoreText=x=>mode==="community"?`${fmtScore(x.score)} · ${ratingsLabel(x.
 const barPct=v=>v?Math.max(0,(v-1)/4*100):0;
 const rankClass=x=>x.rank?"r"+Math.min(x.rank,3):"";
 
+/* ---- pending submissions: posted, PR not merged yet ----
+   {by, can, ts, s, notes?, tasted?, pr?, newCan?, since, state:"pending"|"failed", reason?}
+   ts and s come from the server's reply. since is this device's clock, for the polling window.
+   Anything in localStorage is untrusted: every field is checked here and the entry dropped if it doesn't fit. */
+const WEEK=7*864e5;
+const cleanS=s=>isObj(s)?Object.fromEntries(CAT_KEYS.filter(k=>isHalf(s[k])).map(k=>[k,s[k]])):null;
+function cleanFacts(f){
+  if(!isObj(f))return null;
+  const o={};
+  for(const [k,,,t] of FACTS){
+    const v=f[k];if(v===undefined)continue;
+    if(CAN_ENUMS[k]){if(CAN_ENUMS[k].includes(v))o[k]=v}
+    else if(t==="num"){if(v===""||(isNum(v)&&v>=0))o[k]=v}
+    else if(typeof v==="string"&&v.length<=TEXT_MAX[k])o[k]=v;
+  }
+  return o.brand?.trim()&&o.product?.trim()?o:null;
+}
+function cleanPending(p){
+  if(!isObj(p)||typeof p.by!=="string"||!LOGIN_RE.test(p.by)||typeof p.can!=="string"||!CAN_ID_RE.test(p.can)||typeof p.ts!=="string"||!TS_RE.test(p.ts)||!isNum(p.since))return null;
+  const s=cleanS(p.s);if(!s)return null;
+  const o={by:p.by,can:p.can,ts:p.ts,s,since:p.since,state:p.state==="failed"?"failed":"pending"};
+  if(typeof p.notes==="string"&&p.notes&&p.notes.length<=NOTES_MAX)o.notes=p.notes;
+  if(typeof p.tasted==="string"&&DATE_RE.test(p.tasted))o.tasted=p.tasted;
+  if(isObj(p.pr)&&Number.isInteger(p.pr.number)&&typeof p.pr.url==="string"&&p.pr.url.startsWith("https://github.com/"))o.pr={number:p.pr.number,url:p.pr.url};
+  if(o.state==="failed"&&typeof p.reason==="string")o.reason=p.reason.slice(0,200);
+  if(p.newCan!==undefined){const f=cleanFacts(p.newCan);if(!f)return null;o.newCan=f}
+  return Object.keys(s).length||o.notes?o:null;
+}
+let pending=[];
+const savePending=()=>lsSet(LS.pending,pending.length?pending:null);
+/* Only the signed-in person's entries are kept, one per can, and none older than a week. */
+function loadPending(){
+  pending=[];
+  if(!me.login)return;
+  const raw=lsGet(LS.pending),byCan=new Map();
+  for(const item of Array.isArray(raw)?raw:[]){
+    const p=cleanPending(item);
+    if(!p||p.by!==me.login||Date.now()-p.since>WEEK)continue;
+    if(!byCan.has(p.can)||byCan.get(p.can).ts<p.ts)byCan.set(p.can,p);
+  }
+  pending=[...byCan.values()];
+  savePending();
+}
+/* An entry is done once beans.json has that rating, or a newer one from the same person for the same can. */
+function reconcile(){
+  const before=pending.length;
+  pending=pending.filter(p=>!data.ratings.some(r=>r.by===p.by&&r.can===p.can&&r.ts>=p.ts));
+  if(pending.length!==before)savePending();
+  return pending.length!==before;
+}
+const pendingFor=id=>pending.find(p=>p.can===id)||null;
+/* Cans that exist only in a pending submission so far. */
+const pendingCans=()=>pending.filter(p=>p.newCan&&!data.cans.some(c=>c.id===p.can)).map(p=>({...p.newCan,id:p.can,addedBy:p.by}));
+/* Your own entries count in community mode, and in spx mode when you are Steven. */
+const mineCounts=()=>mode==="community"||me.isOwner;
+
 /* One row per can for the current mode. spx: the owner's latest rating, unrated cans hidden.
-   community: the mean of every rater's weighted score. beans.json already holds each person's latest rating. */
-function computed(){
+   community: the mean of every rater's weighted score. beans.json already holds each person's latest rating.
+   Your pending entries (and the sheet's unsaved draft, if given) stand in for your rating of that can. */
+function computed(draftRow){
   if(!data)return [];
   const W=weights(),byCan=new Map();
-  for(const r of data.ratings){if(!byCan.has(r.can))byCan.set(r.can,[]);byCan.get(r.can).push(r)}
+  let ratings=data.ratings;
+  if(me.login&&mineCounts()){
+    const extra=pending.filter(p=>!draftRow||p.can!==draftRow.can).map(p=>({by:p.by,can:p.can,ts:p.ts,s:p.s,notes:p.notes,tasted:p.tasted,pending:p}));
+    if(draftRow)extra.push(draftRow);
+    if(extra.length){const cans=new Set(extra.map(e=>e.can));ratings=ratings.filter(r=>!(r.by===me.login&&cans.has(r.can))).concat(extra)}
+  }
+  for(const r of ratings){if(!byCan.has(r.can))byCan.set(r.can,[]);byCan.get(r.can).push(r)}
   const rows=[];
-  for(const can of data.cans){
+  for(const can of [...data.cans,...pendingCans()]){
     const rs=(byCan.get(can.id)||[]).slice().sort((a,b)=>b.ts.localeCompare(a.ts));
     let row;
     if(mode==="spx"){
@@ -556,7 +658,7 @@ function computed(){
       const noted=rs.find(r=>r.notes);
       row={score:cs.score,count:cs.count,cat,tasted:rs.map(r=>r.tasted||"").sort().pop()||"",notes:noted?noted.notes:"",noteBy:noted?noted.by:""};
     }
-    rows.push({id:can.id,can,ratings:rs,ppo:ppo(can),rank:null,...row});
+    rows.push({id:can.id,can,ratings:rs,ppo:ppo(can),rank:null,pending:rs.find(r=>r.pending)?.pending||null,...row});
   }
   rows.filter(x=>x.score!==null).sort((a,b)=>b.score-a.score).forEach((x,i)=>x.rank=i+1);
   return rows;
@@ -571,16 +673,21 @@ const byRank=rows=>[...rows].sort((a,b)=>(a.rank??1e9)-(b.rank??1e9));
 function emptyState(text){const d=h("div",{class:"empty-state"},h("div",{class:"bean"}),text);d.firstChild.innerHTML=beanSVG();return d}
 const emptyText=()=>mode==="spx"?"Steven hasn't scored a can yet. The stage is set and the crowd is hungry.":"No cans yet. The stage is set and the crowd is hungry.";
 
-/* ---- desktop table (read-only) ---- */
-const COLS=1+FACTS.length+2+CATS.length+2;
+/* ---- desktop table (read-only) ----
+   # | Brand | Weighted stay pinned on the left, so the score is in view before any scrolling. */
+const pendBadge=p=>h("span",{class:"pend"+(p.state==="failed"?" failed":"")},p.state==="failed"?"stuck · retry":"pending · refrying");
+const COLS=3+(FACTS.length-1)+2+CATS.length+1;
 function renderHead(){
+  const rest=FACTS.slice(1);
+  $("#grid").classList.toggle("community",mode==="community");
   $("#grid thead").innerHTML=`<tr>
-    <th class="group sticky"></th><th class="group sticky2 g-rec" colspan="${FACTS.length+2}">Off the can</th>
-    <th class="group g-sc" colspan="${CATS.length}">${mode==="spx"?"Scored 1 (sad) to 5 (fiesta)":"Average of every rater, 1 to 5"}</th><th class="group g-res" colspan="2">Verdict</th></tr>
-  <tr><th class="sticky" data-k="rank">#</th>
-    ${FACTS.map((f,i)=>`<th class="${i===0?"sticky2":""}" data-k="${f[0]}">${f[1]}</th>`).join("")}<th data-k="tasted">Tasted</th><th data-k="ppo">$/oz</th>
+    <th class="group sticky"></th><th class="group sticky2">The can</th><th class="group sticky3 g-res">Verdict</th>
+    <th class="group g-rec" colspan="${rest.length+2}">Off the can</th>
+    <th class="group g-sc" colspan="${CATS.length}">${mode==="spx"?"Scored 1 (sad) to 5 (fiesta)":"Average of every rater, 1 to 5"}</th><th class="group g-res">In their words</th></tr>
+  <tr><th class="sticky" data-k="rank">#</th><th class="sticky2" data-k="brand">Brand</th><th class="sticky3" data-k="score">Weighted</th>
+    ${rest.map(f=>`<th data-k="${f[0]}">${f[1]}</th>`).join("")}<th data-k="tasted">Tasted</th><th data-k="ppo">$/oz</th>
     ${CATS.map(c=>`<th data-k="${c[0]}" title="${c[2]}">${c[1]}</th>`).join("")}
-    <th data-k="score">Weighted</th><th data-k="notes">${mode==="spx"?"Notes":"Latest note"}</th></tr>`;
+    <th data-k="notes">${mode==="spx"?"Notes":"Latest note"}</th></tr>`;
   $("#grid thead").querySelectorAll("th[data-k]").forEach(th=>{th.classList.toggle("sorted",th.dataset.k===sort.key);th.classList.toggle("asc",th.dataset.k===sort.key&&sort.asc)});
 }
 const scoreCell=x=>h("div",{class:"score"+(x.score===null?" none":"")},h("span",{class:"bar"},h("i",{style:`width:${barPct(x.score)}%`})),scoreText(x));
@@ -588,16 +695,19 @@ function renderTable(rows){
   renderHead();
   const tb=$("#grid tbody"),list=sorted(rows);
   if(!list.length){tb.replaceChildren(h("tr",{},h("td",{colspan:COLS},emptyState(emptyText()))));return}
-  const cell=(k,text,cls)=>h("td",{class:k==="brand"?"sticky2":null,"data-k":k},h("div",{class:"txt "+cls+(text===""||text==="–"?" empty":"")},text===""?"–":text));
+  const cell=(k,text,cls,badge)=>h("td",{class:k==="brand"?"sticky2":null,"data-k":k},h("div",{class:"txt "+cls+(text===""||text==="–"?" empty":"")},badge?[badge," "]:null,text===""?"–":text));
+  const val=(c,k)=>c[k]===undefined?"":String(c[k]);
   tb.replaceChildren(...list.map(x=>{
     const c=x.can,note=x.notes?(mode==="community"?`@${x.noteBy}: `:"")+x.notes:"";
-    const tr=h("tr",{"data-id":x.id,tabindex:"0",class:x.rank===1?"top1":null,"aria-label":`${c.brand} ${c.product}, ${x.rank?"rank "+x.rank:"unranked"}, score ${scoreText(x)}`},
+    const tr=h("tr",{"data-id":x.id,tabindex:"0",class:x.rank===1?"top1":null,"aria-label":`${c.brand} ${c.product}, ${x.rank?"rank "+x.rank:"unranked"}, score ${scoreText(x)}${x.pending?", pending":""}`},
       h("td",{class:`sticky rank ${rankClass(x)}`},x.rank??"–"),
-      FACTS.map(([k,,,t])=>cell(k,c[k]===undefined?"":String(c[k]),(t==="num"?"num ":"")+k)),
+      cell("brand",val(c,"brand"),"brand"),
+      h("td",{class:"sticky3","data-k":"score"},scoreCell(x)),
+      cell("product",val(c,"product"),"product",x.pending?pendBadge(x.pending):null),
+      FACTS.slice(2).map(([k,,,t])=>cell(k,val(c,k),(t==="num"?"num ":"")+k)),
       cell("tasted",x.tasted,""),
       h("td",{class:"calc"},x.ppo!==null?"$"+x.ppo.toFixed(3):"–"),
       CAT_KEYS.map(k=>cell(k,fmtCat(x.cat[k]),"num cat")),
-      h("td",{"data-k":"score"},scoreCell(x)),
       cell("notes",note,"notes"));
     if(note)tr.lastChild.firstChild.title=note;
     return tr;
@@ -643,6 +753,9 @@ function renderModes(){
 }
 function renderWeights(){
   const W=weights();
+  $("#wLabel").textContent=me.isOwner?"Official weights":"Your weights (just for you)";
+  $("#wNote").textContent=me.isOwner?"These are the official weights. Once you stop moving them, they're saved as one PR.":"Moving these re-ranks the cans in this browser only.";
+  $("#btnWReset").textContent=me.isOwner?"Back to the saved weights":"Back to Steven's weights";
   $("#weights").innerHTML=CATS.map(c=>`<div class="w"><label for="w-${c[0]}">${c[1]}</label><small>${c[2]}</small><output for="w-${c[0]}">${W[c[0]]}</output><input id="w-${c[0]}" type="range" min="0" max="5" step="1" value="${W[c[0]]}" data-w="${c[0]}"></div>`).join("");
   $("#wTotal").textContent=Object.values(W).reduce((a,b)=>a+b,0);
 }
@@ -656,7 +769,7 @@ function renderCards(rows){
     const scored=CAT_KEYS.filter(k=>isNum(x.cat[k])).length;
     return h("button",{type:"button",class:"card"+(x.rank===1?" top1":""),"data-open":x.id},
       h("div",{class:"rk "+rankClass(x)},x.rank??"–"),
-      h("div",{class:"t"},h("b",{},c.brand||"Unnamed can"),h("span",{},c.product||""),chips.length?h("small",{},chips.map(t=>h("i",{},t))):null),
+      h("div",{class:"t"},h("b",{},c.brand||"Unnamed can"),h("span",{},c.product||""),chips.length||x.pending?h("small",{},x.pending?pendBadge(x.pending):null,chips.map(t=>h("i",{},t))):null),
       h("div",{class:"sc"+(x.score===null?" none":"")},fmtScore(x.score),
         mode==="community"?[" ",h("span",{class:"n"},"· "+ratingsLabel(x.count))]:h("span",{class:"n"},`${scored}/${CATS.length} scored`),
         h("span",{class:"bar"},h("i",{style:`width:${barPct(x.score)}%`}))));
@@ -668,53 +781,236 @@ function render(){
   renderModes();renderPodium(rows);renderTicker(rows);renderTable(rows);renderCards(rows);
 }
 
-/* ---- the sheet: full screen on mobile, a centred dialog on desktop ---- */
-let shId=null,shOpener=null;
+/* ---- writes: every one runs under the Refrying… overlay ---- */
+let refrying=0;
+function refryOn(label){const r=$("#refry");r.querySelector(".refry-txt").textContent=label||"Refrying";refrying++;r.classList.add("on")}
+function refryOff(){if(--refrying<=0){refrying=0;$("#refry").classList.remove("on")}}
+async function send(method,path,body){
+  refryOn();
+  try{
+    const res=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    let json=null;try{json=await res.json()}catch{}
+    return {ok:res.ok,status:res.status,json};
+  }catch{return {ok:false,status:0,json:null}}
+  finally{refryOff()}
+}
+/* The server's first validation message, as text, or the house apology. */
+const errText=j=>Array.isArray(j?.details)&&typeof j.details[0]==="string"&&j.details[0]?j.details[0].slice(0,200):"Didn't save. Try again.";
+
+/* ---- the sheet: full screen on mobile, a centred dialog on desktop ----
+   shId is the open can's id, or ADD for the add sheet. draft is the signed-in person's unsaved rating. */
+const ADD="+add";
+let shId=null,shOpener=null,draft=null;
+const sheetCan=id=>data.cans.find(c=>c.id===id)||pendingCans().find(c=>c.id===id)||null;
 function miniPips(v){
   const el=h("span",{class:"mp","aria-hidden":"true"},[1,2,3,4,5].map(n=>h("i",{class:isNum(v)&&n<=v?"on":isNum(v)&&n-0.5===v?"half":null})));
   if(isNum(v))el.style.setProperty("--pc",`var(--s${Math.ceil(v)})`);
   return el;
 }
+/* Ask before doing something that can't be taken back: the question replaces host's contents until answered. */
+function confirmInline(host,question,yes,onYes){
+  const prev=[...host.childNodes];
+  const go=h("button",{type:"button",class:"btn danger"},yes),keep=h("button",{type:"button",class:"btn"},"Keep it");
+  host.replaceChildren(h("div",{class:"confirm"},h("span",{},question),go,keep));
+  keep.onclick=()=>host.replaceChildren(...prev);
+  go.onclick=async()=>{await onYes();if(host.isConnected)host.replaceChildren(...prev)};
+  go.focus();
+}
 function raterItem(r){
   const W=weights();
-  return h("li",{class:"rater"},
-    h("div",{class:"rh"},h("b",{class:"who"},"@"+r.by),h("span",{class:"rs"},fmtScore(weightedScore(r.s,W)))),
+  const li=h("li",{class:"rater"},
+    h("div",{class:"rh"},h("b",{class:"who"},"@"+r.by),r.pending?pendBadge(r.pending):null,h("span",{class:"rs"},fmtScore(weightedScore(r.s,W)))),
     h("div",{class:"minis"},CATS.map(([k,label])=>[h("span",{class:"ml"},label),miniPips(r.s?.[k]),h("span",{class:"mv"},isNum(r.s?.[k])?String(r.s[k]):k==="doctor"?"needed none":"–")])),
     r.notes?h("p",{class:"rn"},r.notes):null,
     h("small",{class:"rt"},r.tasted?"tasted "+r.tasted:"rated "+r.ts.slice(0,10)));
+  if(me.isOwner&&!r.pending){
+    const act=h("div",{class:"ract"}),rm=h("button",{type:"button",class:"linkbtn danger"},"Remove");
+    rm.onclick=()=>confirmInline(act,`Remove @${r.by}'s rating?`,"Yes, remove",()=>moderate({action:"remove",who:r.by,ts:r.ts},`Removed. @${r.by}'s rating drops off once the PR merges.`));
+    act.append(rm);
+    if(r.by!==me.login){
+      const bl=h("button",{type:"button",class:"linkbtn danger"},`Block @${r.by}`);
+      bl.onclick=()=>confirmInline(act,`Block @${r.by} from rating?`,"Yes, block",()=>moderate({action:"block",who:r.by},`@${r.by} is blocked once the PR merges.`));
+      act.append(" · ",bl);
+    }
+    li.append(act);
+  }
+  return li;
 }
-function fillSheet(){
-  const rows=computed(),x=rows.find(r=>r.id===shId),can=data.cans.find(c=>c.id===shId);
-  if(!can)return false;
-  const rs=x?x.ratings:data.ratings.filter(r=>r.can===shId).sort((a,b)=>b.ts.localeCompare(a.ts));
-  const ranked=rows.filter(r=>r.score!==null).length;
-  $("#shScore").textContent=x?fmtScore(x.score):"–";
-  $("#shRank").textContent=(x?.rank?`#${x.rank} of ${ranked}`:"unranked")+(mode==="community"?` · ${ratingsLabel(rs.length)}`:" · spx");
+function factList(can){
   const p=ppo(can);
   const facts=FACTS.slice(2).map(([k,,label])=>{const v=can[k];const has=isNum(v)||(typeof v==="string"&&v!=="");return h("div",{},h("dt",{},label),h("dd",{class:has?null:"none"},has?(UNIT[k]&&isNum(v)?UNIT[k](v):String(v)):"—"))});
   facts.push(h("div",{},h("dt",{},"Price per oz"),h("dd",{class:p===null?"none":null},p===null?"—":"$"+p.toFixed(3))));
   facts.push(h("div",{},h("dt",{},"Added by"),h("dd",{},can.addedBy?"@"+can.addedBy:"—")));
+  return h("dl",{class:"facts"},facts);
+}
+/* One labelled input per can fact; prefix keeps the add form's ids apart from the owner's. */
+function factField(prefix,k,label,t,v,req){
+  const id=prefix+k;let input;
+  if(CAN_ENUMS[k])input=h("select",{id},CAN_ENUMS[k].map(o=>h("option",{value:o,selected:o===v},o===""?"—":o)));
+  else if(t==="num")input=h("input",{id,type:"number",min:"0",step:"any",inputmode:"decimal",value:isNum(v)?String(v):""});
+  else input=h("input",{id,type:"text",maxlength:TEXT_MAX[k],autocomplete:"off",value:typeof v==="string"?v:"",required:req});
+  return h("div",{class:"fld"},h("label",{for:id},label,req?h("span",{class:"req"}," *"):null),input);
+}
+/* The form's facts. all: blanks go as "" (the owner's edit replaces every fact); otherwise blanks are left out. */
+function readFacts(prefix,all){
+  const f={};let bad=null;
+  for(const [k,,label,t] of FACTS){
+    const el=$("#"+prefix+k);if(!el)continue;
+    if(t==="num"&&!CAN_ENUMS[k]){
+      if(!el.checkValidity()){bad??=label;continue}
+      if(el.value!=="")f[k]=Number(el.value);else if(all)f[k]="";
+    }else{const v=el.value.trim();if(v||all)f[k]=v}
+  }
+  return {f,bad};
+}
+function ownerFacts(can){
+  const save=h("button",{type:"button",class:"btn",id:"btnFacts"},"Save facts");
+  save.onclick=()=>saveFacts(can.id);
+  const p=ppo(can);
+  return h("div",{},
+    h("div",{class:"f"},FACTS.map(([k,,label,t])=>factField("ef-",k,label,t,can[k],k==="brand"||k==="product"))),
+    h("dl",{class:"facts small"},h("div",{},h("dt",{},"Price per oz"),h("dd",{class:p===null?"none":null},p===null?"—":"$"+p.toFixed(3))),h("div",{},h("dt",{},"Added by"),h("dd",{},can.addedBy?"@"+can.addedBy:"—"))),
+    h("div",{class:"rowbtns"},save));
+}
+
+/* "Your rating": five pip rows, notes and the tasted date. */
+const pipLabel=(k,v)=>isNum(v)?`${v} of 5`:k==="doctor"?"blank = needed none":"not scored";
+function yourRatingFields(){
+  return [
+    CATS.map(([k,label])=>h("div",{class:"mrow"},
+      h("div",{class:"lbl"},label,h("small",{id:"pv-"+k})),
+      h("div",{class:"mctl"},
+        h("div",{class:"mpick",role:"group","aria-label":label,"data-k":k},[1,2,3,4,5].map(n=>h("button",{type:"button","data-n":n,"aria-label":`${label} ${n}`,"aria-pressed":"false"},n))),
+        h("button",{type:"button",class:"linkbtn clr","data-clear":k,"aria-label":"Clear "+label},"clear")))),
+    h("div",{class:"f"},
+      h("div",{class:"fld full"},h("label",{for:"fNotes"},"Notes"),h("textarea",{id:"fNotes",maxlength:NOTES_MAX,placeholder:"Creamy? Tinny? Needed a rescue?"})),
+      h("div",{class:"fld"},h("label",{for:"fTasted"},"Tasted"),h("input",{id:"fTasted",type:"date"})))];
+}
+function paintPips(){
+  for(const [k] of CATS){
+    const el=$(`#shBody .mpick[data-k="${k}"]`);if(!el)continue;
+    const v=draft.s[k];
+    el.dataset.v=isNum(v)?String(v):"";el.dataset.c=isNum(v)?String(Math.ceil(v)):"";
+    if(isNum(v))el.style.setProperty("--pc",`var(--s${Math.ceil(v)})`);
+    el.querySelectorAll("button").forEach(b=>{const n=+b.dataset.n,on=isNum(v)&&n<=v,half=isNum(v)&&n-0.5===v;
+      b.classList.toggle("on",on);b.classList.toggle("half",half);b.setAttribute("aria-pressed",half?"mixed":String(on))});
+    $("#pv-"+k).textContent=pipLabel(k,v);
+  }
+}
+const draftKey=d=>JSON.stringify([CAT_KEYS.map(k=>d.s[k]??null),d.notes,d.tasted]);
+function newDraft(kind,id){
+  const l=id?pendingFor(id)||data.ratings.filter(r=>r.by===me.login&&r.can===id).sort((a,b)=>b.ts.localeCompare(a.ts))[0]:null;
+  const d={kind,can:id,s:cleanS(l?.s)||{},notes:typeof l?.notes==="string"?l.notes:"",tasted:typeof l?.tasted==="string"?l.tasted:today()};
+  d.init=draftKey(d);
+  return d;
+}
+const draftDirty=()=>!!draft&&draftKey(draft)!==draft.init;
+const draftRow=()=>draft?.kind==="can"&&draftDirty()?{by:me.login,can:draft.can,ts:"9999-12-31T23:59:59Z",s:{...draft.s},notes:draft.notes,tasted:draft.tasted}:null;
+function draftBody(base){
+  const b={...base,s:cleanS(draft.s)};
+  const n=draft.notes.trim();if(n)b.notes=n;
+  if(draft.tasted)b.tasted=draft.tasted;
+  return b;
+}
+const hasContent=b=>Object.keys(b.s).length>0||!!b.notes;
+
+function paintHeader(){
+  if(shId===null)return;
+  const ys=$("#yourScore"),mine=draft?weightedScore(draft.s,weights()):null;
+  if(ys)ys.textContent=mine===null?"· not scored yet":"· "+fmtScore(mine);
+  if(shId===ADD){$("#shScore").textContent=fmtScore(mine);$("#shRank").textContent="new can · your score";return}
+  const rows=computed(draftRow()),x=rows.find(r=>r.id===shId),ranked=rows.filter(r=>r.score!==null).length;
+  const n=x?x.ratings.length:data.ratings.filter(r=>r.can===shId).length;
+  $("#shScore").textContent=x?fmtScore(x.score):"–";
+  $("#shRank").textContent=(x?.rank?`#${x.rank} of ${ranked}`:"unranked")+(mode==="community"?` · ${ratingsLabel(n)}`:" · spx");
+}
+function paintRaters(){
+  const host=$("#shRaters");if(!host)return;
+  const x=computed().find(r=>r.id===shId);
+  const rs=x?x.ratings:data.ratings.filter(r=>r.can===shId).sort((a,b)=>b.ts.localeCompare(a.ts));
+  host.replaceChildren(h("h4",{},"Ratings ",h("small",{},"· "+rs.length)),
+    rs.length?h("ol",{class:"raters"},rs.map(raterItem)):h("p",{class:"nobody"},"Nobody has rated this can yet."));
+}
+function paintPending(){
+  const host=$("#shPend");if(!host)return;
+  const p=pendingFor(shId);
+  if(!p){host.replaceChildren();return}
+  const failed=p.state==="failed",kids=[pendBadge(p)," ",failed?`Didn't make it: ${p.reason||"the PR got stuck"}.`:"Your rating is on the stove. Everyone sees it once its PR merges."];
+  if(p.pr)kids.push(" ",h("a",{href:p.pr.url,target:"_blank",rel:"noopener"},`PR #${p.pr.number}`));
+  if(failed){const b=h("button",{type:"button",class:"btn",id:"shRetry"},"Retry");b.onclick=()=>retry(p);kids.push(h("div",{},b))}
+  host.replaceChildren(h("div",{class:"pendbox"},kids));
+}
+function paintRetract(){
+  const host=$("#shRetract");if(!host)return;
+  if(!pendingFor(shId)&&!data.ratings.some(r=>r.by===me.login&&r.can===shId)){host.replaceChildren();return}
+  const b=h("button",{type:"button",class:"linkbtn danger"},"Retract my rating");
+  b.onclick=()=>confirmInline(host,"Take back your rating of this can?","Yes, retract",()=>retract(shId));
+  host.replaceChildren(h("div",{class:"rowbtns"},b));
+}
+/* Repaint what data or pending can change, leaving the draft's inputs alone. */
+function paintSheet(){if(shId===null)return;paintHeader();if(shId!==ADD){paintPending();paintRetract();paintRaters()}}
+
+function fillSheet(){
+  const can=sheetCan(shId);
+  if(!can)return false;
+  draft=me.login?newDraft("can",shId):null;
+  const owner=me.isOwner&&data.cans.some(c=>c.id===can.id);
   $("#shBody").replaceChildren(
     h("div",{class:"shtitle",id:"shTitle"},h("b",{},can.brand||"Unnamed can"),h("span",{},can.product||"")),
-    h("h4",{},"Off the can"),h("dl",{class:"facts"},facts),
-    h("h4",{},"Ratings ",h("small",{},"· "+rs.length)),
-    rs.length?h("ol",{class:"raters"},rs.map(raterItem)):h("p",{class:"nobody"},"Nobody has rated this can yet."));
+    me.login?h("section",{"aria-labelledby":"yourH"},
+      h("h4",{id:"yourH"},"Your rating ",h("small",{id:"yourScore"})),
+      h("div",{id:"shPend"}),yourRatingFields(),h("div",{id:"shRetract"}))
+      :h("p",{class:"signhint"},h("a",{href:loginUrl()},"Sign in with GitHub")," to add your own rating."),
+    h("h4",{},"Off the can"),owner?ownerFacts(can):factList(can),
+    h("div",{id:"shRaters"}));
+  if(draft){paintPips();$("#fNotes").value=draft.notes;$("#fTasted").value=draft.tasted}
+  paintSheet();
   return true;
 }
-function openSheet(id,opener){
-  if(!data)return;
-  shId=id;if(!fillSheet()){shId=null;return}
+function fillAdd(){
+  draft=newDraft("add",null);
+  $("#shBody").replaceChildren(
+    h("div",{class:"shtitle",id:"shTitle"},h("b",{},"Add a can"),h("span",{},"Check the shelf first, then tell us what's in your pantry.")),
+    h("h4",{},"Already on the list?"),
+    h("div",{class:"f"},h("div",{class:"fld full"},h("label",{for:"addQ"},"Search by brand or product"),h("input",{id:"addQ",type:"search",autocomplete:"off",placeholder:"Rosarita, charro, black…"}))),
+    h("ul",{class:"hits",id:"addHits"}),
+    h("h4",{},"New can ",h("small",{},"· brand and product, the rest is optional")),
+    h("div",{class:"f"},FACTS.map(([k,,label,t])=>factField("nc-",k,label,t,"",k==="brand"||k==="product"))),
+    h("h4",{id:"yourH"},"Your rating ",h("small",{id:"yourScore"})),
+    ...yourRatingFields().flat());
+  paintPips();$("#fTasted").value=draft.tasted;
+  paintHeader();
+}
+function paintHits(q){
+  const t=q.trim().toLowerCase(),host=$("#addHits");
+  if(!t){host.replaceChildren();return}
+  const hits=[...data.cans,...pendingCans()].filter(c=>`${c.brand||""} ${c.product||""}`.toLowerCase().includes(t)).slice(0,6);
+  host.replaceChildren(...(hits.length?hits.map(c=>h("li",{},h("button",{type:"button",class:"hit","data-hit":c.id},h("b",{},c.brand||"Unnamed can"),h("span",{},c.product||""))))
+    :[h("li",{class:"nobody"},"Not on the list yet. Add it below.")]));
+}
+function showSheet(opener){
   shOpener=opener||document.activeElement;
   $("#sheet").classList.add("on");$("#scrim").classList.add("on");document.body.style.overflow="hidden";$("#shBody").scrollTop=0;
   $("#shClose").focus();
 }
+function openSheet(id,opener){
+  if(!data)return;
+  shId=id;if(!fillSheet()){shId=null;draft=null;return}
+  showSheet(opener);
+}
+function openAdd(opener){
+  if(!data)return;
+  shId=ADD;fillAdd();showSheet(opener);
+}
 function closeSheet(){
   if(shId===null)return;
-  $("#sheet").classList.remove("on");$("#scrim").classList.remove("on");document.body.style.overflow="";shId=null;
+  $("#sheet").classList.remove("on");$("#scrim").classList.remove("on");document.body.style.overflow="";shId=null;draft=null;
+  if(location.hash==="#add")history.replaceState(history.state,"",location.pathname+location.search);
   if(shOpener&&shOpener.isConnected)shOpener.focus();
   shOpener=null;
 }
-$("#shClose").onclick=$("#shDone").onclick=$("#scrim").onclick=closeSheet;
+$("#shClose").onclick=$("#scrim").onclick=closeSheet;
+$("#shDone").onclick=()=>done();
 document.addEventListener("keydown",e=>{
   if(shId===null)return;
   if(e.key==="Escape"){e.preventDefault();closeSheet();return}
@@ -725,6 +1021,115 @@ document.addEventListener("keydown",e=>{
   if(e.shiftKey&&(!inside||document.activeElement===first)){e.preventDefault();last.focus()}
   else if(!e.shiftKey&&(!inside||document.activeElement===last)){e.preventDefault();first.focus()}
 });
+/* Pip n: unset or another value -> n; n -> n-0.5 (pip n half-filled); n-0.5 -> n. Scores start at 1, so pip 1 has no half. */
+$("#shBody").addEventListener("click",e=>{
+  const pip=e.target.closest(".mpick [data-n]");
+  if(pip&&draft){const k=pip.parentElement.dataset.k,n=+pip.dataset.n;draft.s[k]=draft.s[k]===n&&n>1?n-0.5:n;paintPips();paintHeader();return}
+  const clr=e.target.closest("[data-clear]");
+  if(clr&&draft){delete draft.s[clr.dataset.clear];paintPips();paintHeader();return}
+  const hit=e.target.closest("[data-hit]");
+  if(hit){shId=hit.dataset.hit;if(location.hash==="#add")history.replaceState(history.state,"",location.pathname+location.search);if(!fillSheet())closeSheet();else{$("#shBody").scrollTop=0;$("#shClose").focus()}}
+});
+$("#shBody").addEventListener("input",e=>{
+  const id=e.target.id;
+  if(id==="addQ")return paintHits(e.target.value);
+  if(!draft)return;
+  if(id==="fNotes")draft.notes=e.target.value;else if(id==="fTasted")draft.tasted=e.target.value;else return;
+  paintHeader();
+});
+
+/* ---- submitting ---- */
+function addPending(res,body){
+  const e=isObj(res?.entry)?res.entry:{};
+  const p=cleanPending({by:me.login,can:e.can??res?.canId,ts:e.ts,s:e.s,notes:e.notes,tasted:e.tasted,pr:res?.pr,newCan:body.newCan,since:Date.now(),state:"pending"});
+  if(!p)return;
+  pending=pending.filter(x=>x.can!==p.can).concat(p);
+  savePending();statusAsked=false;schedulePoll();
+}
+async function submitRating(body,fallback){
+  const r=await send("POST","/api/ratings",body);
+  if(!r.ok){toast(errText(r.json),true);return false}
+  if(fallback)pending=pending.filter(x=>x!==fallback);
+  addPending(r.json,body);
+  closeSheet();render();
+  toast(body.newCan?"On the stove! Your can lands once its PR merges.":"On the stove! Your rating lands once its PR merges.",true);
+  return true;
+}
+async function done(){
+  if(!draft)return closeSheet();
+  if(draft.kind==="add"){
+    const {f,bad}=readFacts("nc-",false);
+    const body=draftBody({newCan:f});
+    if(!Object.keys(f).length&&!hasContent(body))return closeSheet();
+    if(bad)return toast(`${bad} has to be a number, 0 or more.`,true);
+    if(!f.brand||!f.product){toast("Brand and product, please. The rest can wait.",true);$(f.brand?"#nc-product":"#nc-brand").focus();return}
+    if(!hasContent(body))return toast("Give it at least one score or a note.",true);
+    return submitRating(body);
+  }
+  if(!draftDirty())return closeSheet();
+  const body=draftBody({can:draft.can});
+  if(!hasContent(body))return toast("Give it at least one score or a note. To take your rating back, use Retract.",true);
+  return submitRating(body);
+}
+/* Resubmit a stuck entry exactly as it was sent. */
+function retry(p){
+  const body=p.newCan?{newCan:p.newCan,s:p.s}:{can:p.can,s:p.s};
+  if(p.notes)body.notes=p.notes;
+  if(p.tasted)body.tasted=p.tasted;
+  return submitRating(body,p);
+}
+async function retract(id){
+  const r=await send("POST","/api/ratings/retract",{can:id});
+  if(!r.ok)return toast(errText(r.json),true);
+  pending=pending.filter(p=>p.can!==id);savePending();
+  closeSheet();render();
+  toast("Retracted. Your rating leaves the list once the PR merges.",true);
+}
+async function moderate(body,msg){
+  const r=await send("POST","/api/moderate",body);
+  toast(r.ok?msg:errText(r.json),true);
+}
+async function saveFacts(id){
+  const {f,bad}=readFacts("ef-",true);
+  if(bad)return toast(`${bad} has to be a number, 0 or more.`,true);
+  if(!f.brand||!f.product)return toast("Brand and product can't be blank.",true);
+  const r=await send("PUT","/api/cans/"+encodeURIComponent(id),{facts:f});
+  toast(r.ok?"Facts saved. They land once the PR merges.":errText(r.json),true);
+}
+
+/* ---- pending: poll beans.json until the PR's rating shows up ----
+   Every 20 s for 3 minutes after the newest submission, then ask the server once.
+   ?poll=1 shortens both, for the e2e checks only. */
+const POLL=new URLSearchParams(location.search).get("poll")==="1"?{every:250,window:5000}:{every:20000,window:180000};
+let pollTimer=null,statusAsked=false;
+function schedulePoll(){
+  clearTimeout(pollTimer);pollTimer=null;
+  const live=pending.filter(p=>p.state==="pending");
+  if(!me.login||!live.length)return;
+  const left=Math.max(...live.map(p=>p.since))+POLL.window-Date.now();
+  if(left>0)pollTimer=setTimeout(poll,Math.min(POLL.every,left));
+  else if(!statusAsked)askStatus();
+}
+async function poll(){
+  pollTimer=null;
+  try{
+    data=await fetchData("/data/beans.json?t="+Date.now());
+    reconcile();
+    if(!myWeights)renderWeights();
+    render();paintSheet();
+  }catch{}
+  schedulePoll();
+}
+async function askStatus(){
+  statusAsked=true;
+  let j=null;
+  try{const r=await fetch("/api/ratings/pending",{cache:"no-store"});if(r.ok)j=await r.json()}catch{}
+  if(j?.state!=="failed")return; /* pending: keep the badge. merged: the deploy hasn't caught up yet. */
+  const reason=typeof j.reason==="string"&&j.reason?j.reason.slice(0,200):"the PR got stuck";
+  pending=pending.map(p=>p.state==="pending"?{...p,state:"failed",reason}:p);
+  savePending();render();paintSheet();
+  toast(`Your beans got stuck: ${reason}. Open the can to retry.`,true);
+}
 
 /* ---- events ---- */
 const grid=$("#grid");
@@ -740,8 +1145,8 @@ function setMode(m,focus){
     const u=new URL(location.href);
     if(m==="community")u.searchParams.set("view","community");else u.searchParams.delete("view");
     history.replaceState(history.state,"",u);
-    $("#signin").href=loginUrl();
-    render();
+    if($("#signin"))$("#signin").href=loginUrl();
+    render();paintSheet();
   }
   if(focus)$(`.modes [data-mode="${m}"]`).focus();
 }
@@ -758,14 +1163,54 @@ $(".modes").addEventListener("keydown",e=>{
   setMode(MODES[(MODES.indexOf(mode)+step+MODES.length)%MODES.length],true);
 });
 
+/* Sliders re-rank for whoever moves them. Steven's also save the official weights: one PUT once they
+   have been still for 1.5 s. The official weights in memory only change when a rebuilt beans.json arrives. */
+let wTimer=null;
+async function saveOfficialWeights(){
+  wTimer=null;
+  const r=await send("PUT","/api/weights",{...weights()});
+  toast(r.ok?"Official weights saved. The podium follows once the PR merges.":errText(r.json),true);
+}
 $("#weights").addEventListener("input",e=>{const k=e.target.dataset.w;if(!k)return;
   myWeights={...weights(),[k]:+e.target.value};lsSet(LS.weights,myWeights);
-  e.target.previousElementSibling.textContent=e.target.value;$("#wTotal").textContent=Object.values(myWeights).reduce((a,b)=>a+b,0);render()});
-$("#btnWReset").onclick=()=>{myWeights=null;lsSet(LS.weights,null);renderWeights();render();toast("Back to Steven's weights")};
+  e.target.previousElementSibling.textContent=e.target.value;$("#wTotal").textContent=Object.values(myWeights).reduce((a,b)=>a+b,0);render();
+  if(me.isOwner){clearTimeout(wTimer);wTimer=setTimeout(saveOfficialWeights,1500)}});
+$("#btnWReset").onclick=()=>{clearTimeout(wTimer);wTimer=null;myWeights=null;lsSet(LS.weights,null);renderWeights();render();toast(me.isOwner?"Back to the saved weights":"Back to Steven's weights")};
 document.querySelectorAll(".tabs [role=tab]").forEach(t=>t.onclick=()=>{document.querySelectorAll(".tabs [role=tab]").forEach(x=>x.setAttribute("aria-selected",x===t));["ratings","weights","method"].forEach(n=>$("#tab-"+n).hidden=n!==t.dataset.tab)});
 
-/* Signed out, adding a can starts sign-in. Task 8 opens the add sheet for signed-in users. */
-$("#btnAdd").onclick=$("#fabAdd").onclick=()=>{location.href=loginUrl()};
+/* Signed out, adding a can starts sign-in and comes back to #add. Signed in, it opens the add sheet. */
+$("#btnAdd").onclick=$("#fabAdd").onclick=e=>{if(me.login)openAdd(e.currentTarget);else location.href=addLoginUrl()};
+window.addEventListener("hashchange",()=>{if(location.hash==="#add"&&me.login&&data&&shId===null)openAdd()});
+
+/* ---- who's signed in ---- */
+async function loadMe(){
+  try{
+    const r=await fetch("/api/me",{cache:"no-store"});
+    const j=r.ok?await r.json():null;
+    const login=typeof j?.login==="string"?j.login.toLowerCase():"";
+    if(LOGIN_RE.test(login))me={login,isOwner:j.isOwner===true};
+  }catch{}
+}
+function renderWho(){
+  if(!me.login)return;
+  const out=h("button",{type:"button",class:"linkbtn",id:"signout"},"Sign out");
+  out.onclick=async()=>{try{await fetch("/api/auth/logout",{method:"POST"})}catch{}location.reload()};
+  $("#who").replaceChildren(`Signed in as @${me.login} · `,out);
+}
+/* #add on arrival: signed in opens the add sheet, signed out goes to sign-in. sessionStorage stops a
+   redirect loop if the sign-in never sticks. */
+function handleAddHash(){
+  if(location.hash!=="#add")return;
+  if(me.login)return openAdd();
+  const KEY="refried-index-add-signin";
+  let last=0;try{last=+sessionStorage.getItem(KEY)||0}catch{}
+  if(Date.now()-last<120000){
+    history.replaceState(history.state,"",location.pathname+location.search);
+    return toast("Sign-in didn't stick. Try the link at the bottom of the page.",true);
+  }
+  try{sessionStorage.setItem(KEY,String(Date.now()))}catch{}
+  location.href=addLoginUrl();
+}
 
 /* ---- export the current mode: one row per can ---- */
 const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};
@@ -795,31 +1240,54 @@ $("#menu").addEventListener("click",e=>{const a=e.target.dataset.act;if(!a)retur
 const beanSVG=()=>document.getElementById("beanTpl").innerHTML;
 document.querySelector(".refry-bean").innerHTML=beanSVG();
 document.querySelector("#status .bean").innerHTML=beanSVG();
-function refry(label,ms,fn){const r=$("#refry");r.querySelector(".refry-txt").textContent=label;r.classList.add("on");setTimeout(()=>{try{fn&&fn()}finally{r.classList.remove("on")}},ms)}
+function refry(label,ms,fn){refryOn(label);setTimeout(()=>{try{fn&&fn()}finally{refryOff()}},ms)}
 
 /* ---- load the built data ---- */
 function builtLabel(ts){const d=new Date(ts);return Number.isNaN(d.getTime())?String(ts??""):d.toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}
+/* beans.json is built and validated, but a row the page can't use is skipped rather than trusted. */
+function shapeData(d){
+  if(!isObj(d)||!Array.isArray(d.cans)||!Array.isArray(d.ratings))throw new Error("bad shape");
+  return {...d,owner:String(d.owner||"").toLowerCase(),weights:validWeights(d.weights)||{...DEFAULT_WEIGHTS},
+    cans:d.cans.filter(c=>isObj(c)&&typeof c.id==="string"),
+    ratings:d.ratings.filter(r=>isObj(r)&&typeof r.ts==="string"&&typeof r.can==="string"&&typeof r.by==="string"&&isObj(r.s))};
+}
+async function fetchData(url){
+  const res=await fetch(url,{cache:"no-cache"});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  return shapeData(await res.json());
+}
+function loadFailed(){
+  data=null;pending=[];
+  $("#tab-ratings").dataset.state="error";
+  $("#statusTxt").replaceChildren("The beans didn't make it out of the can. Check your connection and give it another go.",h("br"),
+    h("button",{class:"btn",type:"button",id:"btnRetry"},"Reload"));
+  $("#btnRetry").onclick=()=>location.reload();
+  $("#saved").textContent="No data yet";
+  try{renderPodium([]);["#tCount","#tAvg","#tCheap"].forEach(s=>$(s).textContent=s==="#tCount"?"0":"–")}catch{}
+}
 async function load(){
-  const panel=$("#tab-ratings");
   try{
-    const res=await fetch("/data/beans.json",{cache:"no-cache"});
-    if(!res.ok)throw new Error("HTTP "+res.status);
-    const d=await res.json();
-    if(!d||!Array.isArray(d.cans)||!Array.isArray(d.ratings))throw new Error("bad shape");
-    data={...d,owner:String(d.owner||"").toLowerCase(),weights:validWeights(d.weights)||{...DEFAULT_WEIGHTS}};
+    const [d]=await Promise.all([fetchData("/data/beans.json"),loadMe()]);
+    data=d;
+    loadPending();reconcile();
+    if(me.isOwner&&myWeights&&CAT_KEYS.every(k=>myWeights[k]===data.weights[k])){myWeights=null;lsSet(LS.weights,null)}
+    renderWho();renderWeights();render();
   }catch{
-    panel.dataset.state="error";
-    $("#statusTxt").replaceChildren("The beans didn't make it out of the can. Check your connection and give it another go.",h("br"),
-      h("button",{class:"btn",type:"button",id:"btnRetry"},"Reload"));
-    $("#btnRetry").onclick=()=>location.reload();
-    $("#saved").textContent="No data yet";
+    loadFailed();
     return;
   }
   $("#saved").textContent="Data from "+builtLabel(data.builtAt);
-  panel.dataset.state="ready";
-  renderWeights();render();
+  $("#tab-ratings").dataset.state="ready";
+  handleAddHash();
+  schedulePoll();
 }
 $("#signin").href=loginUrl();
+if(new URLSearchParams(location.search).get("blocked")==="1"){
+  toast("This is Steven's bean list. Look, don't touch.",true);
+  const u=new URL(location.href);u.searchParams.delete("blocked");
+  history.replaceState(history.state,"",u);
+  $("#signin").href=loginUrl();
+}
 renderModes();renderWeights();renderPodium([]);
 load();
 </script>

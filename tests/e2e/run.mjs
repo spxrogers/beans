@@ -3,7 +3,7 @@
 // Usage: node tests/e2e/run.mjs [--screenshots <dir>]
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,24 +26,66 @@ function expect(cond, msg) {
 }
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
-// Every page records console errors and uncaught exceptions.
-async function openPage(browser, opts, path) {
+// Every page records console errors and uncaught exceptions. Contexts are
+// closed by the runner's finally, so a failing check never leaks one.
+const opened = [];
+async function openPage(browser, opts, path, { ready = true } = {}) {
   const context = await browser.newContext({ ...opts, acceptDownloads: true });
+  opened.push(context);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.errors = [];
   page.on("console", (m) => { if (m.type() === "error") page.errors.push(`console: ${m.text()}`); });
   page.on("pageerror", (e) => page.errors.push(`pageerror: ${e.message}`));
   await page.goto(base + path);
-  await page.waitForSelector("#tab-ratings[data-state=ready]");
+  if (ready) await page.waitForSelector("#tab-ratings[data-state=ready]");
   return page;
 }
 
 // Zero console errors and no horizontal scroll, checked on every page state.
-async function clean(page, state) {
-  expect(page.errors.length === 0, `${state}: console errors: ${page.errors.join(" | ")}`);
+// `allow` skips console errors a state expects (a deliberate 400 logs one).
+async function clean(page, state, allow = null) {
+  const errors = allow ? page.errors.filter((e) => !allow.test(e)) : page.errors;
+  expect(errors.length === 0, `${state}: console errors: ${errors.join(" | ")}`);
   const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   expect(sw === iw, `${state}: scrollWidth ${sw} !== innerWidth ${iw}`);
+}
+
+const LS_ALLOWED = ["refried-index-sort", "refried-index-myweights", "refried-index-pending"];
+async function lsAllowlist(page, state) {
+  const keys = await page.evaluate(() => Object.keys(localStorage));
+  expect(keys.length > 0, `${state}: localStorage is empty, so the allowlist proves nothing`);
+  expect(keys.every((k) => LS_ALLOWED.includes(k)), `${state}: localStorage keys ${keys}`);
+}
+
+const api = () => server.api;
+const posts = (path) => api().requests.filter((r) => r.path === path);
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+// Open a can's sheet the way each layout does.
+async function openCan(page, kind, id) {
+  await page.click(kind === "desktop" ? `#grid tbody tr[data-id="${id}"]` : `#cards .card[data-open="${id}"]`);
+  await page.waitForSelector("#sheet.on");
+}
+const pip = (page, cat, n) => page.click(`#shBody .mpick[data-k="${cat}"] button[data-n="${n}"]`);
+const pipValue = (page, cat) => page.getAttribute(`#shBody .mpick[data-k="${cat}"]`, "data-v");
+const badgeSel = (kind, id) => (kind === "desktop" ? `#grid tbody tr[data-id="${id}"] .pend` : `#cards .card[data-open="${id}"] .pend`);
+const toastText = (page) => page.textContent("#toast").then(norm);
+
+// Swap the served beans.json for the length of fn, then put it back.
+const beansPath = () => join(outDir, "data", "beans.json");
+async function withBeans(text, fn) {
+  const orig = readFileSync(beansPath(), "utf8");
+  try {
+    writeFileSync(beansPath(), text);
+    await fn();
+  } finally {
+    writeFileSync(beansPath(), orig);
+  }
 }
 
 async function podium(page) {
@@ -93,7 +135,6 @@ const CHECKS = [
       expect(seasoning === "4", `Rosarita seasoning cell shows ${seasoning}`);
     }
     await clean(page, "spx loaded");
-    await page.context().close();
   }],
 
   ["community toggle, arrow keys and ?view=community", async (kind) => {
@@ -117,11 +158,9 @@ const CHECKS = [
     expect(await page.evaluate(() => document.activeElement?.dataset.mode) === "spx", "focus follows the arrow key");
     expect((await podium(page))[0].sc === "4.67", "spx score after ArrowLeft");
     await clean(page, "arrow key back to spx");
-    await page.context().close();
 
     const direct = await openPage(browser, VIEWPORTS[kind], "/?view=community");
     await assertCommunity(direct, "loaded with ?view=community");
-    await direct.context().close();
   }],
 
   ["H-E-B sheet lists raters, closes on Escape", async (kind) => {
@@ -149,24 +188,49 @@ const CHECKS = [
       await page.keyboard.press("Escape");
     }
     await clean(page, "sheet closed");
-    await page.context().close();
   }],
 
   ["signed out: read-only, no Import or Clear all, Add a can signs in", async (kind) => {
     const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
     expect(await page.locator("#grid input, #grid select, #grid textarea").count() === 0, "table has inputs");
-    expect(await page.locator("#sheet input, #sheet select, #sheet textarea").count() === 0, "sheet has inputs");
     expect(await page.getByText(/Import|Clear all/).count() === 0, "Import or Clear all is on the page");
     expect(await page.locator("#fileIn").count() === 0, "#fileIn exists");
-    const keys = await page.evaluate(() => Object.keys(localStorage));
-    expect(keys.every((k) => ["refried-index-sort", "refried-index-myweights", "refried-index-pending"].includes(k)), `localStorage keys ${keys}`);
+    expect(norm(await page.textContent(".hero p")).includes("everyone") || norm(await page.textContent(".hero p")).includes("Everyone"), "hero copy promises reweighing to everyone");
     const signIn = await page.getAttribute("#signin", "href");
     expect(signIn === "/api/auth/login?return=" + encodeURIComponent("/?view=community"), `sign-in link ${signIn}`);
+    await openCan(page, kind, "heb-charro");
+    expect(await page.locator("#sheet input, #sheet select, #sheet textarea, #sheet .mpick").count() === 0, "signed-out sheet has inputs or pips");
+    expect(await page.locator("#sheet .ract").count() === 0, "signed-out sheet has owner tools");
+    await clean(page, "signed-out sheet");
+    await page.keyboard.press("Escape");
+    // Sort a column and move a slider, so localStorage has something in it to check.
+    if (kind === "desktop") await page.click('#grid thead th[data-k="sodium"]');
+    await page.click('.tabs [data-tab="weights"]');
+    await page.locator("#w-finish").fill("4");
+    await page.click('.tabs [data-tab="ratings"]');
+    await lsAllowlist(page, "after sort and slider");
     await clean(page, "signed out");
     await Promise.all([page.waitForURL("**/api/auth/login**"), page.click(kind === "desktop" ? "#btnAdd" : "#fabAdd")]);
     const u = new URL(page.url());
-    expect(u.pathname === "/api/auth/login" && u.searchParams.get("return") === "/?view=community", `Add a can went to ${page.url()}`);
-    await page.context().close();
+    expect(u.pathname === "/api/auth/login" && u.searchParams.get("return") === "/?view=community#add", `Add a can went to ${page.url()}`);
+
+    const home = await openPage(browser, VIEWPORTS[kind], "/");
+    await Promise.all([home.waitForURL("**/api/auth/login**"), home.click(kind === "desktop" ? "#btnAdd" : "#fabAdd")]);
+    expect(home.url() === base + "/api/auth/login?return=/%23add", `Add a can on / went to ${home.url()}`);
+
+    const hash = await openPage(browser, VIEWPORTS[kind], "/#add", { ready: false });
+    await hash.waitForURL("**/api/auth/login**");
+    expect(hash.url() === base + "/api/auth/login?return=/%23add", `/#add signed out went to ${hash.url()}`);
+  }],
+
+  ["?blocked=1 shows the toast and drops the flag from the URL", async (kind) => {
+    const page = await openPage(browser, VIEWPORTS[kind], "/?blocked=1&view=community");
+    await page.waitForSelector("#toast.on");
+    expect(await toastText(page) === "This is Steven's bean list. Look, don't touch.", `toast says ${await toastText(page)}`);
+    expect(await page.getAttribute("#toast", "aria-live") === "polite", "toast is not a polite live region");
+    const u = new URL(page.url());
+    expect(!u.searchParams.has("blocked") && u.searchParams.get("view") === "community", `URL is ${page.url()}`);
+    await clean(page, "blocked toast");
   }],
 
   ["community CSV export", async (kind) => {
@@ -177,7 +241,6 @@ const CHECKS = [
     const heb = rows.find((r) => r[head.indexOf("id")] === "heb-charro");
     expect(heb && heb[head.indexOf("score")] === "3.83" && heb[head.indexOf("ratings")] === "2", `H-E-B row ${JSON.stringify(heb)}`);
     await clean(page, "after CSV export");
-    await page.context().close();
   }],
 
   ["visitor weights re-rank, Back to Steven's weights restores", async (kind) => {
@@ -201,21 +264,292 @@ const CHECKS = [
     expect(await page.evaluate(() => localStorage.getItem("refried-index-myweights")) === null, "myweights cleared");
     expect(await page.inputValue("#w-texture") === "2", "slider back to Steven's weight");
     await clean(page, "weights reset");
-    await page.context().close();
   }],
+
+  ["signed in: footer, #add opens the add sheet, search opens a can", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/#add");
+    await page.waitForSelector("#sheet.on #addQ");
+    expect(norm(await page.textContent(".foot")).includes("Signed in as @beanfriend · Sign out"), `footer says ${norm(await page.textContent(".foot"))}`);
+    expect(await page.locator("#nc-brand").count() === 1 && await page.locator("#nc-product").count() === 1, "new can form is missing");
+    expect(await page.locator("#shBody .mpick").count() === 5, "add sheet has no pips");
+    await clean(page, "add sheet open");
+    await page.fill("#addQ", "orte");
+    await page.click('#addHits [data-hit="ortega"]');
+    await page.waitForFunction(() => document.querySelector("#shTitle")?.textContent.includes("Ortega"));
+    expect(await page.locator("#addQ").count() === 0, "search box still showing after picking a can");
+    await clean(page, "picked a can from search");
+    await page.keyboard.press("Escape");
+    expect(new URL(page.url()).hash === "", `closing the add sheet left ${page.url()}`);
+    await page.click(kind === "desktop" ? "#btnAdd" : "#fabAdd");
+    await page.waitForSelector("#sheet.on #addQ");
+    expect(new URL(page.url()).pathname === "/", "Add a can navigated away while signed in");
+  }],
+
+  ["rating Ortega: half pips, live header, Done posts, pending badge", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    await openCan(page, kind, "ortega");
+    expect(norm(await page.textContent("#shScore")) === "2.80", `header before ${norm(await page.textContent("#shScore"))}`);
+    expect(await page.inputValue("#fTasted") === today(), "tasted date does not default to today");
+    expect(await page.getAttribute("#fNotes", "maxlength") === "500", "notes maxlength");
+    await pip(page, "flavor", 4);
+    expect(await pipValue(page, "flavor") === "4", `after one tap ${await pipValue(page, "flavor")}`);
+    expect(norm(await page.textContent("#shScore")) === "3.40", `header after 4: ${norm(await page.textContent("#shScore"))}`);
+    await pip(page, "flavor", 4);
+    expect(await pipValue(page, "flavor") === "3.5", `after two taps ${await pipValue(page, "flavor")}`);
+    expect(await page.locator('#shBody .mpick[data-k="flavor"] button[data-n="4"].half').count() === 1, "pip 4 is not half-filled");
+    expect(norm(await page.textContent("#shScore")) === "3.15", `header after 3.5: ${norm(await page.textContent("#shScore"))}`);
+    await clean(page, "rating sheet with a half pip");
+    await pip(page, "flavor", 4);
+    expect(await pipValue(page, "flavor") === "4", `after three taps ${await pipValue(page, "flavor")}`);
+    await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    const sent = posts("/api/ratings");
+    expect(sent.length === 1, `${sent.length} POST /api/ratings`);
+    expect(sent[0].body.can === "ortega" && JSON.stringify(sent[0].body.s) === JSON.stringify({ flavor: 4 }), `posted ${JSON.stringify(sent[0].body)}`);
+    expect(sent[0].origin === base, `Origin header ${sent[0].origin}`);
+    await page.waitForSelector(badgeSel(kind, "ortega"));
+    expect(norm(await page.textContent(badgeSel(kind, "ortega"))) === "pending · refrying", "badge text");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("refried-index-pending")));
+    expect(stored.length === 1 && stored[0].by === "beanfriend" && stored[0].can === "ortega" && stored[0].ts === sent[0].response.entry.ts, `stored ${JSON.stringify(stored)}`);
+    await lsAllowlist(page, "after a submission");
+    await clean(page, "pending in the list");
+    await openCan(page, kind, "ortega");
+    expect(norm(await page.textContent("#shPend")).includes("pending · refrying"), "sheet does not show the pending entry");
+    expect(await pipValue(page, "flavor") === "4", "sheet does not prefill from the pending rating");
+    await clean(page, "pending in the sheet");
+  }],
+
+  ["pending entry survives reload and clears when beans.json contains it", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community&poll=1");
+    await openCan(page, kind, "ortega");
+    await pip(page, "flavor", 4);
+    await page.click("#shDone");
+    await page.waitForSelector(badgeSel(kind, "ortega"));
+    const { entry } = posts("/api/ratings")[0].response;
+    await page.reload();
+    await page.waitForSelector("#tab-ratings[data-state=ready]");
+    await page.waitForSelector(badgeSel(kind, "ortega"));
+    await sleep(700); // a few polls of the unchanged file
+    expect(await page.locator(badgeSel(kind, "ortega")).count() === 1, "badge gone before beans.json has the entry");
+    await clean(page, "pending after reload");
+
+    const other = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    expect(await other.locator(".pend").count() === 0, "a second device shows a phantom pending entry");
+
+    const beans = JSON.parse(readFileSync(beansPath(), "utf8"));
+    beans.ratings.push({ by: "beanfriend", can: "ortega", ts: entry.ts, s: entry.s, tasted: entry.tasted });
+    await withBeans(JSON.stringify(beans), async () => {
+      await page.waitForSelector(badgeSel(kind, "ortega"), { state: "detached" });
+      expect(await page.evaluate(() => localStorage.getItem("refried-index-pending")) === null, "pending entry still stored");
+      expect(norm(await (kind === "desktop" ? rowScore(page, "ortega") : cardScore(page, "ortega"))).startsWith("3.40"), "merged rating not in the score");
+      await clean(page, "pending cleared");
+    });
+  }],
+
+  ["server 400 keeps the sheet open and shows the reason", async (kind) => {
+    api().me = "beanfriend";
+    api().responses["POST /api/ratings"] = { status: 400, body: { error: "invalid", details: ["flavor must be 1–5 in steps of 0.5"] } };
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    await openCan(page, kind, "ortega");
+    await pip(page, "flavor", 2);
+    await page.click("#shDone");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("steps of 0.5"));
+    expect(await toastText(page) === "flavor must be 1–5 in steps of 0.5", `toast says ${await toastText(page)}`);
+    expect(await page.isVisible("#sheet"), "sheet closed on a 400");
+    expect(await pipValue(page, "flavor") === "2", "the draft was lost");
+    expect(await page.locator(".pend").count() === 0, "a refused rating shows as pending");
+    expect(!(await page.isVisible("#refry")), "Refrying overlay stuck on");
+    await clean(page, "400 from the server", /Failed to load resource.*400/);
+    api().responses["POST /api/ratings"] = { status: 502, body: { error: "github" } };
+    await page.click("#shDone");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Try again"));
+    expect(await toastText(page) === "Didn't save. Try again.", `toast says ${await toastText(page)}`);
+  }],
+
+  ["beanfriend gets no owner tools, can retract with a confirm", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    await openCan(page, kind, "heb-charro");
+    expect(await page.getByText("Save facts").count() === 0, "Save facts shown to a non-owner");
+    expect(await page.locator("#sheet .ract").count() === 0 && await page.getByText(/^Remove$/).count() === 0, "Remove shown to a non-owner");
+    expect(await page.locator("#sheet input#ef-brand").count() === 0, "fact inputs shown to a non-owner");
+    expect(await pipValue(page, "flavor") === "3", "sheet not prefilled from beanfriend's rating");
+    expect(await page.inputValue("#fNotes") === "pretty good", "notes not prefilled");
+    await page.click("#shRetract button");
+    expect(posts("/api/ratings/retract").length === 0, "retract sent without a confirm");
+    await clean(page, "retract confirm");
+    await page.getByRole("button", { name: "Yes, retract" }).click();
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    const sent = posts("/api/ratings/retract");
+    expect(sent.length === 1 && JSON.stringify(sent[0].body) === JSON.stringify({ can: "heb-charro" }), `retract sent ${JSON.stringify(sent)}`);
+    await page.click('.tabs [data-tab="weights"]');
+    expect(norm(await page.textContent("#wLabel")).includes("just for you"), `weights label ${norm(await page.textContent("#wLabel"))}`);
+    await clean(page, "after retract");
+  }],
+
+  ["spxrogers gets owner tools, one PUT /api/weights per settle", async (kind) => {
+    api().me = "spxrogers";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+    await openCan(page, kind, "heb-charro");
+    expect(await page.inputValue("#ef-brand") === "H-E-B", "fact inputs missing or not prefilled");
+    expect(await page.locator("#btnFacts").count() === 1, "no Save facts");
+    expect(await page.getByRole("button", { name: "Remove" }).count() === 2, "a Remove per rater");
+    expect(await page.getByRole("button", { name: "Block @beanfriend" }).count() === 1, "no Block @beanfriend");
+    expect(await page.getByRole("button", { name: "Block @spxrogers" }).count() === 0, "the owner can block himself");
+    await clean(page, "owner sheet");
+    await page.fill("#ef-store", "H-E-B Plus");
+    await page.click("#btnFacts");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Facts"));
+    const facts = api().requests.filter((r) => r.method === "PUT" && r.path === "/api/cans/heb-charro");
+    expect(facts.length === 1 && facts[0].body.facts.store === "H-E-B Plus" && facts[0].body.facts.brand === "H-E-B", `PUT facts ${JSON.stringify(facts)}`);
+    const beanfriendRow = page.locator("#sheet .rater", { hasText: "@beanfriend" });
+    await beanfriendRow.getByRole("button", { name: "Remove" }).click();
+    expect(posts("/api/moderate").length === 0, "remove sent without a confirm");
+    await page.getByRole("button", { name: "Yes, remove" }).click();
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Removed"));
+    const mod = posts("/api/moderate");
+    expect(mod.length === 1 && JSON.stringify(mod[0].body) === JSON.stringify({ action: "remove", who: "beanfriend", ts: "2026-12-09T10:00:00Z" }), `moderate sent ${JSON.stringify(mod)}`);
+    await page.locator("#sheet .rater", { hasText: "@beanfriend" }).getByRole("button", { name: "Block @beanfriend" }).click();
+    await page.getByRole("button", { name: "Yes, block" }).click();
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("blocked"));
+    expect(JSON.stringify(posts("/api/moderate")[1]?.body) === JSON.stringify({ action: "block", who: "beanfriend" }), "block body");
+    await page.keyboard.press("Escape");
+
+    await page.click('.tabs [data-tab="weights"]');
+    expect(norm(await page.textContent("#wLabel")) === "Official weights", `weights label ${norm(await page.textContent("#wLabel"))}`);
+    await page.locator("#w-texture").fill("0");
+    await sleep(300);
+    await page.locator("#w-texture").fill("1");
+    await sleep(1000);
+    const puts = () => api().requests.filter((r) => r.method === "PUT" && r.path === "/api/weights");
+    expect(puts().length === 0, "PUT sent before the sliders settled");
+    await sleep(1500);
+    expect(puts().length === 1, `${puts().length} PUT /api/weights after settling`);
+    expect(JSON.stringify(puts()[0].body) === JSON.stringify({ flavor: 3, seasoning: 2, texture: 1, finish: 2, doctor: 1 }), `PUT body ${JSON.stringify(puts()[0].body)}`);
+    await clean(page, "owner weights saved");
+  }],
+
+  ["new can from the add sheet posts newCan and shows as pending", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community#add");
+    await page.waitForSelector("#sheet.on #nc-brand");
+    await page.fill("#nc-brand", "Casa Fresca");
+    await pip(page, "flavor", 5);
+    await page.click("#shDone");
+    expect(await page.isVisible("#sheet"), "sheet closed without a product");
+    expect(posts("/api/ratings").length === 0, "posted without a product");
+    await page.fill("#nc-product", "Pinto Refritos");
+    await page.selectOption("#nc-fatType", "Lard");
+    await page.fill("#nc-netWt", "16");
+    await page.click("#shDone");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    const sent = posts("/api/ratings");
+    expect(sent.length === 1, `${sent.length} posts`);
+    const b = sent[0].body;
+    expect(b.can === undefined && JSON.stringify(b.newCan) === JSON.stringify({ brand: "Casa Fresca", product: "Pinto Refritos", fatType: "Lard", netWt: 16 }) && b.s.flavor === 5, `posted ${JSON.stringify(b)}`);
+    await page.waitForSelector(badgeSel(kind, "casa-fresca-pinto-refritos"));
+    await clean(page, "new can pending");
+    await openCan(page, kind, "casa-fresca-pinto-refritos");
+    expect(norm(await page.textContent("#shTitle")).includes("Casa Fresca"), "pending can sheet title");
+    await clean(page, "pending new can sheet");
+  }],
+
+  ["a stuck rating shows the reason and Retry resubmits it", async (kind) => {
+    api().me = "beanfriend";
+    api().pendingStatus = { state: "failed", pr: { number: 7, url: "https://github.com/example/beans/pull/7" }, reason: "the validate check failed" };
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community&poll=1");
+    await openCan(page, kind, "ortega");
+    await pip(page, "texture", 3);
+    await page.click("#shDone");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("stuck"), null, { timeout: 9000 });
+    expect((await toastText(page)).includes("the validate check failed"), `toast says ${await toastText(page)}`);
+    await openCan(page, kind, "ortega");
+    expect(norm(await page.textContent("#shPend")).includes("the validate check failed"), "sheet does not say why");
+    await clean(page, "stuck rating sheet");
+    await page.click("#shRetry");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    const sent = posts("/api/ratings");
+    expect(sent.length === 2 && JSON.stringify(sent[1].body) === JSON.stringify(sent[0].body), `retry sent ${JSON.stringify(sent.map((r) => r.body))}`);
+  }],
+
+  ["malformed beans.json: bad rows skipped, a broken file shows the friendly state", async (kind) => {
+    const beans = JSON.parse(readFileSync(beansPath(), "utf8"));
+    beans.cans.push(null, { id: 5 }, "can");
+    beans.ratings.push(null, "x", { by: "x" }, { ts: 1, can: "ortega", by: "y", s: {} }, { ts: "2026-12-01T00:00:00Z", can: "ortega", by: "z", s: null });
+    await withBeans(JSON.stringify(beans), async () => {
+      const page = await openPage(browser, VIEWPORTS[kind], "/?view=community");
+      expect((await podium(page))[1].sc === "3.83 · 2 ratings", `junk rows changed the scores: ${JSON.stringify(await podium(page))}`);
+      await clean(page, "junk rows skipped");
+    });
+    await withBeans(JSON.stringify({ cans: "nope", ratings: [] }), async () => {
+      const page = await openPage(browser, VIEWPORTS[kind], "/", { ready: false });
+      await page.waitForSelector("#tab-ratings[data-state=error]");
+      expect(norm(await page.textContent("#statusTxt")).includes("didn't make it"), "no friendly error");
+      await clean(page, "broken beans.json");
+    });
+  }],
+
+  ["sign out posts logout and comes back signed out", async (kind) => {
+    api().me = "beanfriend";
+    const page = await openPage(browser, VIEWPORTS[kind], "/");
+    await Promise.all([page.waitForEvent("load"), page.click("#signout")]);
+    await page.waitForSelector("#tab-ratings[data-state=ready]");
+    expect(posts("/api/auth/logout").length === 1, "no POST /api/auth/logout");
+    expect(await page.isVisible("#signin"), "still signed in after sign out");
+    await clean(page, "signed out again");
+  }],
+
+  ["desktop: the weighted score is in view without scrolling", async (kind) => {
+    for (const path of ["/", "/?view=community"]) {
+      const page = await openPage(browser, VIEWPORTS[kind], path);
+      const inView = () => page.evaluate(() => {
+        const w = document.querySelector(".gridwrap").getBoundingClientRect();
+        const c = document.querySelector("#grid tbody tr:first-child td[data-k=score]").getBoundingClientRect();
+        return { ok: c.left >= w.left && c.right <= w.right && c.width > 0, c: [c.left, c.right], w: [w.left, w.right] };
+      });
+      let r = await inView();
+      expect(r.ok, `${path}: score cell at ${r.c} outside the wrapper ${r.w}`);
+      await page.$eval(".gridwrap", (e) => { e.scrollLeft = e.scrollWidth; });
+      r = await inView();
+      expect(r.ok, `${path}: scrolled right, score cell at ${r.c} outside the wrapper ${r.w}`);
+      await clean(page, `score column ${path}`);
+    }
+  }, ["desktop"]],
 ];
 
 async function screenshots(dir) {
-  const shots = [
-    ["desktop", "/?view=community", { ...VIEWPORTS.desktop, deviceScaleFactor: 2 }, "task-7-desktop-community.png"],
-    ["mobile", "/", { ...VIEWPORTS.mobile, deviceScaleFactor: 2 }, "task-7-mobile-spx.png"],
-  ];
-  for (const [, path, opts, name] of shots) {
-    const page = await openPage(browser, opts, path);
+  const shoot = async (page, name, fullPage) => {
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(dir, name), fullPage: true });
+    await page.screenshot({ path: join(dir, name), fullPage });
     console.log(`screenshot ${join(dir, name)}`);
-    await page.context().close();
+  };
+  try {
+    server.api.reset();
+    server.api.me = "beanfriend";
+    let page = await openPage(browser, { ...VIEWPORTS.mobile, deviceScaleFactor: 2 }, "/?view=community");
+    await openCan(page, "mobile", "ortega");
+    await pip(page, "flavor", 4);
+    await pip(page, "flavor", 4);
+    await pip(page, "texture", 3);
+    await shoot(page, "task-8-mobile-sheet-half-pip.png", false);
+
+    server.api.me = null;
+    page = await openPage(browser, { ...VIEWPORTS.desktop, deviceScaleFactor: 2 }, "/?view=community");
+    await shoot(page, "task-8-desktop-score-column.png", true);
+
+    server.api.me = "spxrogers";
+    page = await openPage(browser, { ...VIEWPORTS.desktop, deviceScaleFactor: 2 }, "/");
+    await openCan(page, "desktop", "ortega");
+    await page.$eval("#shBody", (e) => {
+      const h4 = [...e.querySelectorAll("h4")].find((x) => x.textContent === "Off the can");
+      e.scrollTop = h4.offsetTop - e.offsetTop - 8;
+    });
+    await shoot(page, "task-8-owner-sheet-facts.png", false);
+  } finally {
+    for (const c of opened.splice(0)) await c.close().catch(() => {});
   }
 }
 
@@ -229,13 +563,17 @@ try {
   base = server.url;
   browser = await chromium.launch();
   for (const kind of Object.keys(VIEWPORTS)) {
-    for (const [name, fn] of CHECKS) {
+    for (const [name, fn, kinds] of CHECKS) {
+      if (kinds && !kinds.includes(kind)) continue;
+      server.api.reset();
       try {
         await fn(kind);
         results.push(`ok   ${kind} ${name}`);
       } catch (e) {
         failed = true;
         results.push(`FAIL ${kind} ${name}\n     ${e.message.split("\n")[0]}`);
+      } finally {
+        for (const c of opened.splice(0)) await c.close().catch(() => {});
       }
     }
   }
