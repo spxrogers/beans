@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { createHandler } from "../api/index.mjs";
-import { verifySession, readCookie } from "../lib/session.mjs";
+import { verifySession, SESSION_MAX_AGE } from "../lib/session.mjs";
 import { requireSameOrigin } from "../lib/http.mjs";
 
 const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -15,18 +15,18 @@ const env = {
   SITE_ORIGIN: "https://beans.example.com", BOT_LOGIN: "bot[bot]",
 };
 
-function makeFetch({ login = "SPXRogers", blocked = [], blockedStatus = 200 } = {}) {
+function makeFetch({ login = "SPXRogers", blocked = [], blockedStatus = 200, blockedRaw, tokenBody = { access_token: "usertok" }, userStatus = 200, installStatus = 200 } = {}) {
   const calls = [];
   const res = (status, body) => ({ status, ok: status < 400, json: async () => body, text: async () => JSON.stringify(body) });
   const f = async (url, opts = {}) => {
     calls.push({ url, ...opts });
-    if (url === "https://github.com/login/oauth/access_token") return res(200, { access_token: "usertok" });
-    if (url === "https://api.github.com/user") return res(200, { login });
-    if (url.endsWith("/installation")) return res(200, { id: 7 });
+    if (url === "https://github.com/login/oauth/access_token") return res(200, tokenBody);
+    if (url === "https://api.github.com/user") return userStatus === 200 ? res(200, { login }) : res(userStatus, { message: "bad" });
+    if (url.endsWith("/installation")) return installStatus === 200 ? res(200, { id: 7 }) : res(installStatus, { message: "Not Found" });
     if (url.endsWith("/access_tokens")) return res(201, { token: "inst", expires_at: "2026-12-09T13:00:00Z" });
     if (url.includes("/contents/data/blocked.json")) {
       if (blockedStatus !== 200) return res(blockedStatus, { message: "x" });
-      return res(200, { content: Buffer.from(JSON.stringify(blocked)).toString("base64") });
+      return res(200, { content: Buffer.from(blockedRaw ?? JSON.stringify(blocked)).toString("base64") });
     }
     throw new Error("unexpected " + url);
   };
@@ -95,19 +95,64 @@ test("callback for a blocked login redirects to /?blocked=1 with no session", as
   const { state } = await startLogin(h);
   const r = await callback(h, state);
   assert.equal(r.headers.get("location"), "/?blocked=1");
-  assert.equal(cookieVal(r, "ri_session"), undefined);
+  assert.match(setCookies(r).join("\n"), /ri_session=x;.*Max-Age=0/);
 });
 
-test("missing blocked.json is treated as empty; other GitHub errors give 502 and no session", async () => {
-  let h = handler({ blockedStatus: 404 });
-  let { state } = await startLogin(h);
-  assert.ok(cookieVal(await callback(h, state), "ri_session"));
-  h = handler({ blockedStatus: 500 });
-  ({ state } = await startLogin(h));
+test("blocked.json problems fail closed: 404, 500, installation 404, bad JSON, non-array", async () => {
+  const cases = [
+    [{ blockedStatus: 404 }, 502, "github"],
+    [{ blockedStatus: 500 }, 502, "github"],
+    [{ installStatus: 404 }, 502, "github"],
+    [{ blockedRaw: "{nope" }, 500, "config"],
+    [{ blockedRaw: '{"a":1}' }, 500, "config"],
+  ];
+  for (const [o, status, error] of cases) {
+    const h = handler(o);
+    const { state } = await startLogin(h);
+    const r = await callback(h, state);
+    assert.equal(r.status, status, JSON.stringify(o));
+    assert.deepEqual(await r.json(), { error });
+    assert.equal(cookieVal(r, "ri_session"), undefined);
+    assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
+  }
+});
+
+test("oauth failures: no access_token, failing /user, bad login", async () => {
+  for (const o of [{ tokenBody: { error: "bad_verification_code" } }, { userStatus: 401 }, { login: "-bad_login!" }]) {
+    const h = handler(o);
+    const { state } = await startLogin(h);
+    const r = await callback(h, state);
+    assert.equal(r.status, 400, JSON.stringify(o));
+    assert.equal(cookieVal(r, "ri_session"), undefined);
+    assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
+  }
+});
+
+test("blocked.json is read at ref=DATA_BRANCH and session exp is now + SESSION_MAX_AGE", async () => {
+  const f = makeFetch();
+  const h = createHandler({ env, fetch: f, now: () => NOW });
+  const { state } = await startLogin(h);
   const r = await callback(h, state);
-  assert.equal(r.status, 502);
-  assert.deepEqual(await r.json(), { error: "github" });
-  assert.equal(cookieVal(r, "ri_session"), undefined);
+  assert.ok(f.calls.some((c) => c.url === "https://api.github.com/repos/o/r/contents/data/blocked.json?ref=main"));
+  const body = JSON.parse(Buffer.from(cookieVal(r, "ri_session").split(".")[0], "base64url"));
+  assert.equal(body.exp, NOW.getTime() / 1000 + SESSION_MAX_AGE);
+});
+
+test("non-ASCII return falls back to /", async () => {
+  const h = handler();
+  const { state } = await startLogin(h, "/日本");
+  assert.equal((await callback(h, state)).headers.get("location"), "/");
+});
+
+test("missing env gives 500 config; callback clears ri_state", async () => {
+  const { GITHUB_CLIENT_ID, ...noId } = env;
+  let h = createHandler({ env: noId, fetch: makeFetch(), now: () => NOW });
+  assert.equal((await h.fetch(req("/api/auth/login"))).status, 500);
+  const { DATA_BRANCH, ...noBranch } = env;
+  h = createHandler({ env: noBranch, fetch: makeFetch(), now: () => NOW });
+  const r = await h.fetch(req("/api/auth/callback?code=a&state=b"));
+  assert.equal(r.status, 500);
+  assert.match(setCookies(r)[0], /^ri_state=x;.*Max-Age=0/);
 });
 
 test("me returns isOwner true for spxrogers, false for beanfriend, login null without cookie", async () => {
@@ -126,7 +171,11 @@ test("me returns isOwner true for spxrogers, false for beanfriend, login null wi
 });
 
 test("logout clears the cookie", async () => {
-  const r = await handler().fetch(req("/api/auth/logout", { method: "POST" }));
+  const bad = await handler().fetch(req("/api/auth/logout", { method: "POST", headers: { origin: "https://evil.com" } }));
+  assert.equal(bad.status, 403);
+  assert.deepEqual(await bad.json(), { error: "origin" });
+  assert.equal((await handler().fetch(req("/api/auth/logout", { method: "POST" }))).status, 403);
+  const r = await handler().fetch(req("/api/auth/logout", { method: "POST", headers: { origin: env.SITE_ORIGIN } }));
   assert.equal(r.status, 204);
   assert.match(setCookies(r)[0], /^ri_session=x;.*Path=\/;.*Max-Age=0/);
 });

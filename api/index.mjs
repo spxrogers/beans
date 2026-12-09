@@ -9,7 +9,7 @@ import { createGitHub, GitHubError } from "../lib/github.mjs";
 
 // Only same-site absolute paths; "//host" and backslash tricks fall back to "/".
 const safeReturn = (r) =>
-  typeof r === "string" && r.startsWith("/") && !r.startsWith("//") && !r.includes("\\") && !/[\x00-\x1f\x7f]/.test(r) ? r : "/";
+  typeof r === "string" && r.startsWith("/") && !r.startsWith("//") && !r.includes("\\") && /^[\x21-\x7e]+$/.test(r) ? r : "/";
 
 const clearCookie = (name, path) => setCookie(name, "x", { maxAge: 0, path });
 
@@ -26,21 +26,29 @@ function safeEqual(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
+class ConfigError extends Error {}
+
+const missing = (env, keys) => keys.some((k) => !env[k]);
+const LOGIN_ENV = ["GITHUB_CLIENT_ID", "SITE_ORIGIN"];
+const CALLBACK_ENV = [...LOGIN_ENV, "GITHUB_CLIENT_SECRET", "DATA_REPO", "DATA_BRANCH", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"];
+
 export function createHandler({ env, fetch, now }) {
   let client = null; // one installation-token cache per handler instance
   const github = () => (client ??= createGitHub({
     appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY, repo: env.DATA_REPO, fetch, now,
   }));
 
+  // Fails closed: any read or parse problem throws; the caller refuses the sign-in.
   async function blockedLogins() {
+    const { json: f } = await github().gh("GET", `/repos/${env.DATA_REPO}/contents/data/blocked.json?ref=${encodeURIComponent(env.DATA_BRANCH)}`);
+    let list;
     try {
-      const { json: f } = await github().gh("GET", `/repos/${env.DATA_REPO}/contents/data/blocked.json?ref=${encodeURIComponent(env.DATA_BRANCH)}`);
-      const list = JSON.parse(Buffer.from(f.content, "base64").toString("utf8"));
-      return new Set(Array.isArray(list) ? list.map((l) => String(l).toLowerCase()) : []);
-    } catch (e) {
-      if (e instanceof GitHubError && e.status === 404) return new Set();
-      throw e;
+      list = JSON.parse(Buffer.from(f.content, "base64").toString("utf8"));
+    } catch {
+      throw new ConfigError();
     }
+    if (!Array.isArray(list)) throw new ConfigError();
+    return new Set(list.map((l) => String(l).toLowerCase()));
   }
 
   function login(url) {
@@ -61,6 +69,7 @@ export function createHandler({ env, fetch, now }) {
     const state = url.searchParams.get("state");
     const code = url.searchParams.get("code");
     const clear = clearCookie(STATE_COOKIE, STATE_PATH);
+    if (!secretOk(env.SESSION_SECRET) || missing(env, CALLBACK_ENV)) return json(500, { error: "config" }, { "Set-Cookie": clear });
     if (!cookieState || !state || !code || !safeEqual(state, cookieState)) {
       return json(400, { error: "state" }, { "Set-Cookie": clear });
     }
@@ -96,10 +105,11 @@ export function createHandler({ env, fetch, now }) {
     let blocked;
     try {
       blocked = await blockedLogins();
-    } catch {
+    } catch (e) {
+      if (e instanceof ConfigError) return json(500, { error: "config" }, { "Set-Cookie": clear });
       return json(502, { error: "github" }, { "Set-Cookie": clear });
     }
-    if (blocked.has(name)) return redirect("/?blocked=1", [clear]);
+    if (blocked.has(name)) return redirect("/?blocked=1", [clear, clearCookie(SESSION_COOKIE, SESSION_PATH)]);
 
     const exp = Math.floor(now().getTime() / 1000) + SESSION_MAX_AGE;
     return redirect(ret, [
@@ -120,11 +130,14 @@ export function createHandler({ env, fetch, now }) {
       const { pathname } = url;
       const m = request.method;
       const needsSecret = ["/api/auth/login", "/api/auth/callback", "/api/me"].includes(pathname);
-      if (needsSecret && !secretOk(env.SESSION_SECRET)) return json(500, { error: "config" });
+      if (pathname === "/api/auth/callback" && m === "GET") return callback(request, url);
+      if (needsSecret && (!secretOk(env.SESSION_SECRET) || (pathname === "/api/auth/login" && missing(env, LOGIN_ENV)))) {
+        return json(500, { error: "config" });
+      }
 
       if (pathname === "/api/auth/login" && m === "GET") return login(url);
-      if (pathname === "/api/auth/callback" && m === "GET") return callback(request, url);
       if (pathname === "/api/auth/logout" && m === "POST") {
+        if (request.headers.get("origin") !== env.SITE_ORIGIN || !env.SITE_ORIGIN) return json(403, { error: "origin" });
         return new Response(null, {
           status: 204,
           headers: { "Set-Cookie": clearCookie(SESSION_COOKIE, SESSION_PATH), "Cache-Control": "no-store" },
