@@ -78,10 +78,8 @@ launch.
 - **Requests:** the page's only cross-origin requests stay Google Fonts.
 - **DNS:** Steven owns the DNS for spxrogers.com and adds the record
   himself.
-- **Repo:** public since 2026-12-09.
-  - A scan of the history found no secrets.
-  - `main` is unprotected, there are no rulesets yet, and the repo setting
-    "Allow auto-merge" is off. It needs turning on (launch step 6).
+- **Repo:** public since 2026-12-09, and a scan of the history found
+  no secrets. See "Repo settings" for the ruleset.
 
 ## Approaches considered
 
@@ -407,29 +405,86 @@ values into Vercel himself, so they never pass through chat or git.
 | `DATA_REPO` | `spxrogers/beans` |
 | `DATA_BRANCH` | `main` |
 
-### Launch order
+### Repo settings (as of 2026-12-09)
 
-The plan gives Steven exact values for every manual step.
+These are already set:
+- "Allow auto-merge" is on.
+- An active ruleset named `main` covers the default branch:
+  - Every change needs a PR, with 0 approvals required.
+  - Squash merges only.
+  - It requires the status check `validate`, but not "up to date"
+    (strict is off).
+  - There are no bypass actors.
 
-1. Build and test on the branch. Check it on a Vercel preview deployment.
-   Sign-in only works on the production domain, so on the preview check
-   the read side and run the write side against a test repo, or with
-   `vercel dev`.
+What follows from that:
+- **Bootstrapping needs a bypass.** The PR that first adds the
+  `validate` workflow can't get a `validate` result, because
+  `pull_request_target` runs the workflow from `main`, and `main` doesn't
+  have it yet. With no bypass, that PR, and any later PR that touches
+  code, can never merge. **Steven adds "Repository admin" as a bypass
+  actor, limited to pull requests.** That is also how he merges his own
+  code changes later.
+- `validate` must report **success** on PRs that aren't data PRs. Its
+  job is to check data, not to block code. It just doesn't turn on
+  auto-merge for them, so only Steven can merge them.
+- With squash-only, a bot PR that collects several commits merges as a
+  single commit. The checks look at the PR's overall change, so that's
+  fine.
+- The ruleset has "require extra approval for unattributed changes"
+  turned on. What that does to bot-authored PRs is unconfirmed. If it
+  holds bot PRs for approval, turn it off.
+
+### Launch order (no sandbox: Steven declined a test App and repo)
+
+There is no test App or repo, so the write side gets two kinds of
+coverage before anything goes live.
+
+**Before merge:**
+- Thorough `node:test` coverage using a fake GitHub API. The fake covers
+  branch, commit and PR creation, the "add to an open PR" path, the
+  "stuck PR" path, and turning on auto-merge.
+- The `validate` logic runs against fixture PRs:
+  - a good rating;
+  - a forged login;
+  - an edit to someone else's line;
+  - a deleted line;
+  - a stale or future timestamp;
+  - an unknown can;
+  - a hostile note;
+  - a code-touching PR.
+
+**On the real repo, before DNS:** a rehearsal on Vercel's own production
+URL (`*.vercel.app`), with that URL as the App's first callback URL.
+Steven's real first actions are the test:
+- He scores La Preferida, Ortega and Rosarita.
+- He re-rates one.
+- He retracts and re-adds one.
+
+Each produces a real bot PR that should pass `validate`, merge itself
+and redeploy. If Steven has a second GitHub account, it rates one can to
+test the outsider path. Otherwise that path is covered by fixtures only.
+
+**Rollback:**
+- The site: Vercel's instant rollback to the previous deployment.
+- Submissions: turn off "Allow auto-merge" to pause them.
+- Bad data: revert the commits.
+
+The plan gives Steven exact values for every manual step. In order:
+1. Build and test on the branch. Check the read side on a Vercel preview
+   deployment.
 2. Steven creates the GitHub App and installs it on `spxrogers/beans`
    only.
 3. Steven links the Vercel project and sets the environment variables.
-4. Merge to `main`.
+4. Steven adds the ruleset bypass above. The branch then merges to `main`.
 5. ~~Audit git history for secrets, then make the repo public.~~ Done
-   2026-12-09: the scan was clean and the repo is public. Secret
-   hygiene from here on: `.env*` is gitignored, and secrets live only in
-   Vercel.
-6. Steven turns on "Allow auto-merge" in repo settings and adds a branch
-   rule on `main`: require a PR and require `validate`. Steven keeps a bypass for his own code changes.
-7. Steven adds the domain in Vercel and the `beans` DNS record that Vercel
-   shows.
-8. Smoke test on the live site: Steven rates a can from his phone, and a
-   second GitHub account rates one. Both PRs merge themselves and appear
-   in the right modes.
+   2026-12-09: the scan was clean and the repo is public. From here on,
+   `.env*` is gitignored and secrets live only in Vercel.
+6. ~~Turn on auto-merge and add the `main` ruleset.~~ Done 2026-12-09.
+7. Rehearse on the `*.vercel.app` URL, as above.
+8. Steven adds the domain in Vercel and the `beans` DNS record, then adds
+   the production callback URL to the App.
+9. A final check on beans.spxrogers.com: Steven signs in from his phone
+   and rates one can.
 
 ### Docs
 
