@@ -1,6 +1,6 @@
 # CLAUDE.md: Refried Index
 
-This repo started as a handover from a Claude chat session. It is now live on Vercel at https://beans.spxrogers.com, with community ratings. Launch steps for the owner are in `docs/setup.md`.
+This repo started as a handover from a Claude chat session. It deploys to Vercel at https://beans.spxrogers.com, with community ratings; launch steps are in `docs/setup.md`.
 
 ## What it is
 
@@ -22,7 +22,7 @@ A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1
 - **Keep the Fiesta theme** (papel picado header, lotería-card podium, Talavera accents, Alfa Slab One + Karla). This direction was picked from five alternatives (see `docs/design/variants/`), so don't drift toward a generic dashboard look.
 - **Keep the dancing bean.** He's used for the loading state, the submit overlay ("Refrying…") and the empty state. The inline copy is in `<template id="beanTpl">`, and the standalone file is `assets/bean-spinner.svg`. The owner calls him "perfect", so don't redesign him.
 - Desktop (above 800px) shows a **read-only** table: clicking a row opens the sheet as a dialog. Mobile (800px and below) shows a card list, a full-screen scoring sheet, and a fixed "Add a can" button.
-- Everything from the data is escaped before it hits the DOM, ids included, because community notes show to every visitor. Don't add `innerHTML` with raw data.
+- Community notes show to every visitor, so data must never reach the DOM as markup. Data goes in through `h()` (text nodes and `setAttribute`). `esc()` is only for values interpolated into the few remaining constant HTML template strings, ids included. Never put data into `innerHTML`.
 - Respect `prefers-reduced-motion`.
 - **Secrets never go in git or the page.** They live only in Vercel env vars. The user's GitHub token is thrown away right after `GET /user`; the session cookie holds only `{login, exp}`, HMAC-signed.
 

@@ -128,11 +128,19 @@ Notes:
   literal `\n` between the lines also works.
 - Missing variables fail closed: the API answers `500 {"error":"config"}`
   rather than doing anything half-configured.
-- `OWNER_LOGIN` is also read by the build (`scripts/build.mjs`), which is why it
-  must be a Production variable.
+- `OWNER_LOGIN` is required by the API; the build (`scripts/build.mjs`) also
+  reads it, and falls back to `spxrogers` if it is unset.
 
-Then deploy. At this point the read side already works: you should see the
-board with the five cans, with the spx view by default.
+### Check the read side on the branch preview
+
+`main` doesn't have `vercel.json`, `scripts/` or `api/` until step 4, so don't
+expect a working production site yet. Instead, open the **Preview** deployment
+of the working branch: Vercel gives each branch a stable alias like
+`https://<project>-git-<branch>-<scope>.vercel.app` (also linked from the
+branch's commit or PR on GitHub). The board should load with the five cans, the
+spx view by default, and no console errors. Sign-in is **not** expected to work
+on the preview, because its origin is not `SITE_ORIGIN` and not an App callback
+URL. If the build fails, the Vercel build log shows the data error.
 
 ## 4. Merge the code to `main`
 
@@ -143,7 +151,9 @@ bypass is needed once: the `validate` workflow comes from `main` itself
 this PR can never get a `validate` result. Only squash merge is allowed.
 
 Check the repo variables from step 2 are set **before** you rehearse. Vercel
-deploys `main` automatically once the merge lands.
+deploys `main` automatically once the merge lands, and Production then runs on
+`https://<project>.vercel.app`. The rehearsal has to come after this merge: the
+`validate` workflow that `pull_request_target` runs is the copy on `main`.
 
 ## 5. Rehearsal on the `*.vercel.app` URL (before any DNS)
 
