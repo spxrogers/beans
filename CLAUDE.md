@@ -1,23 +1,45 @@
 # CLAUDE.md: Refried Index
 
-This repo is a handover from a Claude chat session. The goal is to refine the app and publish it on GitHub Pages.
+This repo started as a handover from a Claude chat session. It is now live on Vercel at https://beans.spxrogers.com, with community ratings. Launch steps for the owner are in `docs/setup.md`.
 
 ## What it is
 
-A personal taste-test tracker for canned refried beans. Steven scores each can 1–5 across a few weighted categories, and the page ranks the cans. He mostly uses it on his phone in the kitchen, often mid-burrito, so the mobile flow matters as much as desktop.
+A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1–5 across a few weighted categories, and the page ranks the cans. Anyone with a GitHub account can sign in and rate too. The page has two views of the same cans: **spx** (the default, Steven's own scores) and **community** (the average of everyone's). He mostly uses it on his phone in the kitchen, often mid-burrito, so the mobile flow matters as much as desktop, and rating has to stay quick: five pips, done.
 
 ## Hard constraints
 
-- **One static `index.html`, no build step.** It must deploy to GH Pages as-is. The only external request is Google Fonts.
-- **No backend.** Data lives in `localStorage` under key `refried-index-v2`. JSON export and import move data between devices.
+- **Vercel hosts everything**, from the project linked to `spxrogers/beans`, with `main` as the production branch. GitHub Pages is not used. `vercel.json` sets the build command (`node scripts/build.mjs`), the output folder (`public/`, generated and gitignored), the security headers, the `/api/:path*` rewrite to the one function, and no deploys for `rating/**` branches.
+- **The page is one hand-written `index.html`, no framework, no bundler.** The build copies it into `public/` and injects one thing: the CSP `<meta>` with the hash of the inline script. Keep it to exactly one inline `<script>` and no `on*=` handlers or `javascript:` URLs, or the build fails.
+- **No npm dependencies anywhere.** The API, the scripts and the workflow use only Node built-ins, `fetch` and Web Crypto. There is no `package.json`.
+- **The only cross-origin request the page makes is Google Fonts.**
+- **Data lives in git, in `data/`:**
+  - `data/cans/<can-id>.json`: one file of facts per can.
+  - `data/ratings/<github-login>.jsonl`: one append-only file per person, one JSON object per line. The newest line per person per can counts. `{"ts":…,"can":…,"retract":true}` withdraws a rating.
+  - `data/weights.json`: the official weights, owner only.
+  - `data/blocked.json`: logins whose entries are ignored, owner only.
+  - Schema and limits are in `lib/schema.mjs`; the one shared validator is `lib/validate.mjs`.
+  - Don't edit these by hand in code changes. Rating data changes arrive as PRs.
 - **Keep the Fiesta theme** (papel picado header, lotería-card podium, Talavera accents, Alfa Slab One + Karla). This direction was picked from five alternatives (see `docs/design/variants/`), so don't drift toward a generic dashboard look.
-- **Keep the dancing bean.** He's used for the import/export overlay ("Refrying…") and for the empty state. The inline copy is in `<template id="beanTpl">`, and the standalone file is `assets/bean-spinner.svg`. The owner calls him "perfect", so don't redesign him.
-- Desktop (above 800px) shows an editable table. Mobile (800px and below) shows a card list, a full-screen scoring sheet, and a fixed "Add a can" button.
+- **Keep the dancing bean.** He's used for the loading state, the submit overlay ("Refrying…") and the empty state. The inline copy is in `<template id="beanTpl">`, and the standalone file is `assets/bean-spinner.svg`. The owner calls him "perfect", so don't redesign him.
+- Desktop (above 800px) shows a **read-only** table: clicking a row opens the sheet as a dialog. Mobile (800px and below) shows a card list, a full-screen scoring sheet, and a fixed "Add a can" button.
+- Everything from the data is escaped before it hits the DOM, ids included, because community notes show to every visitor. Don't add `innerHTML` with raw data.
 - Respect `prefers-reduced-motion`.
+- **Secrets never go in git or the page.** They live only in Vercel env vars. The user's GitHub token is thrown away right after `GET /user`; the session cookie holds only `{login, exp}`, HMAC-signed.
+
+## How it works
+
+- **Build (`scripts/build.mjs`):** validates all of `data/` with `lib/validate.mjs` and fails on bad data, so a broken file never replaces a working site. Writes `public/index.html`, `public/data/beans.json` (weights, cans, and the latest rating per person per can) and `public/data/submissions.jsonl` (every submission). Copies `assets/`.
+- **API (`api/index.mjs`, a Web-standard `export default { fetch }` handler; helpers in `lib/`):**
+  - Sign-in: `GET /api/auth/login`, `GET /api/auth/callback`, `POST /api/auth/logout`, `GET /api/me`.
+  - Writes (signed in, same-origin JSON): `POST /api/ratings`, `POST /api/ratings/retract`. Owner only: `PUT /api/cans/:id`, `PUT /api/weights`, `POST /api/moderate`. `GET /api/ratings/pending` reports on your open PR.
+  - Every write validates, then commits as the GitHub App's bot to a branch `rating/<login>/<ts>`, opens a PR (or adds to the person's open bot PR), and turns on auto-merge. A stuck PR is closed and its still-valid lines are carried into a fresh one.
+  - Env vars it reads are listed in `docs/setup.md`.
+- **Checks (`.github/workflows/validate.yml`, `.github/scripts/validate-pr.mjs`):** workflow `validate`, on `pull_request_target`. It never checks out or runs PR code: only the base branch is checked out, and PR files are read through git and parsed as text. It posts the commit status `validate`, which the `main` ruleset requires. A data PR passes if it touches exactly one `data/ratings/<login>.jsonl` (plus new can files), is attributed to the right login, only appends, has valid lines, and stays within the limits. Anything outside `data/` is never auto-merged. It needs repo variables `BOT_LOGIN` and `OWNER_LOGIN`.
+- **Page:** loads `/data/beans.json`, shows pending submissions from `localStorage` until they appear in the data, and polls for them. `localStorage` holds only the sort choice, the visitor's own weight tweaks and pending submissions. A signed-in user can rate; the owner can also edit facts, set weights, remove entries and block logins.
 
 ## Scoring model
 
-Defined in `CATS` in `index.html`:
+Defined in `CATS` in `index.html` (and `lib/schema.mjs`):
 
 | key | Label | Weight | Meaning |
 |---|---|---|---|
@@ -27,39 +49,42 @@ Defined in `CATS` in `index.html`:
 | `finish` | Finish | 2 | Clean vs. tinny or metallic aftertaste |
 | `doctor` | Doctorability | 1 | How much add-ins help. **Blank = didn't need any**, which is not a penalty |
 
+- Scores run 1–5 in steps of 0.5 (tap a pip once for a whole point, again for a half).
 - Weighted score = Σ(score × weight) ÷ Σ(weights of *scored* categories). Blanks are excluded.
+- Community score of a can = the mean of each rater's weighted score, shown as e.g. `4.21 · 7 ratings`.
 - The owner deliberately cut this down from 11 categories ("too over-engineered"). Don't add categories back without asking.
-- Weights are editable on the Weights tab (0–5 sliders).
+- The official weights (`data/weights.json`, integers 0–5) drive both views. Visitors can move the sliders to re-rank in their own browser only.
 
-Recorded can facts, which don't feed the score: brand, product, bean type, fat type, sodium (mg/serving), serving (g), ingredient count, net weight (oz), price, store, date, notes. Price per oz is computed.
+Recorded can facts, which don't feed the score: brand, product, bean type, fat type, sodium (mg/serving), serving (g), ingredient count, net weight (oz), price, store. Price per oz is computed. Whoever adds a can supplies its facts; after that only Steven edits them.
 
-## Seed data
+## Starting data
 
-`SEED_ROWS` in `index.html` holds the two real ratings. They load only when `localStorage` is empty.
+Five cans, rated by `spxrogers`. spx leaderboard at launch: H-E-B Charro 4.67, Rosarita Vegetarian 4.06, La Preferida 3.60, Ortega 2.80, Amy's 2.70. Don't change these ratings without asking.
 
-| Can | flavor | seasoning | texture | finish | doctor | Score | Notes |
-|---|---|---|---|---|---|---|---|
-| H-E-B Texas Style Refried Charro Beans | 4 | 5 | 5 | 5 | — | 4.67 | "OMG fantastic." No doctoring needed. 630 mg sodium |
-| Amy's Organic Traditional Refried Beans | 3 | 2 | 2 | 3 | 4 | 2.70 | Kinda sweet, gummy. Oat milk + seasonings help |
+## Commands
 
-Prices are unknown for both cans, so "best $/oz" currently shows "–".
+```sh
+node --test                                  # unit tests: validator, aggregation, auth, API, workflow script, build
+node tests/e2e/run.mjs                       # drives the page in Chromium (needs Playwright installed)
+node scripts/build.mjs && python3 -m http.server -d public 8000   # preview the read side
+```
+
+On Node 22, use `node --test` with no directory argument; `node --test tests/` fails.
 
 ## Known issues and suggested next steps
 
-Rough priority order:
+Rough priority order. (Done: Vercel deploy, import/merge, shared data, desktop table truncation, which went away when the table became read-only.)
 
-1. **Deploy to GitHub Pages** from `main`, root. The owner wants it published, and `main` has been left untouched on purpose.
-2. **Import replaces every row.** Make it merge by `id`, or ask whether to replace or merge. This is the biggest data-loss risk.
-3. **Mobile footer collides with the fixed "Add a can" button** (see `docs/design/fiesta-mobile.png`). Add bottom padding about the height of the button plus the safe-area inset.
-4. **Desktop table truncation:** the Net oz column cuts "15.4" down to "15.", and the Fat select cuts off "Vegetable oil". Widen those columns or shorten the option labels.
-5. **Faster rating flow.** The owner's real workflow is snap a photo of the can, then give five numbers. Ideas: a "quick rate" mode that shows just the five pips, defaults to today's date, and leaves facts optional.
-6. **Persistence across devices.** It's localStorage-only today. If shared or synced data is wanted, propose an option (a gist, or a JSON file in the repo committed by the user) before building it.
-7. Optional: a sodium badge or flag, since 630 vs. 450 mg came up.
+1. **Mobile footer on notched phones.** The footer clears the fixed "Add a can" button at 96px of bottom padding, but that doesn't include `env(safe-area-inset-bottom)`, so on a phone with a home-indicator inset the last line can sit under the button. Add the inset to `.wrap`'s mobile bottom padding.
+2. **Faster rating flow.** The owner's real workflow is snap a photo of the can, then give five numbers. Ideas: a "quick rate" mode that shows just the five pips, defaults to today's date, and leaves facts optional.
+3. **Sodium badge or flag**, since 630 vs. 450 mg came up.
+4. **Duplicate cans** are fixed by hand. There is no merge tool, on purpose.
 
 ## Verifying changes
 
-There are no tests. Check changes visually:
+Run `node --test` and `node tests/e2e/run.mjs`. For anything visual, also look at the built page:
 
-- Load in a headless browser at 1400×900 and at 390×844 (mobile emulation). There should be **zero console errors** and `document.documentElement.scrollWidth` should equal the viewport width (no horizontal scroll).
-- With empty `localStorage`, the podium should show H-E-B as El Campeón at 4.67.
-- Tapping a card on mobile should open the sheet, and scoring there should update the header score live.
+- Load `public/` in a headless browser at 1400×900 and at 390×844 (mobile emulation). There should be **zero console errors** (including CSP violations) and `document.documentElement.scrollWidth` should equal the viewport width (no horizontal scroll).
+- In spx mode with the real data, the podium should show H-E-B as El Campeón at 4.67.
+- Tapping a card on mobile should open the sheet, and scoring there (signed in) should update the header score live.
+- Check both views, spx and community.
