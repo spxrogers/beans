@@ -24,6 +24,7 @@ export function createFakeGitHub(seedFiles, {
   users = {},
   requiredContexts = ["validate"],
   defaultBranch = "main",
+  deleteBranchOnMerge = false, // like the repo setting "Automatically delete head branches"
 } = {}) {
   const commits = new Map(); // sha -> { files: Map<path,text>, parent, message, path }
   const branches = new Map(); // name -> commit sha
@@ -89,6 +90,7 @@ export function createFakeGitHub(seedFiles, {
     const sha = addCommit(files, baseSha, `${pr.title} (#${pr.number})`);
     branches.set(pr.base.ref, sha);
     Object.assign(pr, { state: "closed", merged: true, merged_at: stamp(), updated_at: stamp() });
+    if (deleteBranchOnMerge) branches.delete(pr.head.ref);
     return sha;
   }
   function tryAutoMerge() {
@@ -172,6 +174,20 @@ export function createFakeGitHub(seedFiles, {
       if (!commits.has(body.sha)) return unprocessable("Object does not exist");
       branches.set(name, body.sha);
       return reply(201, { ref, object: { type: "commit", sha: body.sha } });
+    }],
+
+    ["GET", new RegExp(`^${R}/compare/(.+?)\\.\\.\\.(.+)$`), ({ m }) => {
+      const baseSha = resolve(decodeURIComponent(m[1]));
+      const headSha = resolve(decodeURIComponent(m[2]));
+      if (!baseSha || !headSha) return notFound();
+      const mb = mergeBase(baseSha, headSha);
+      const count = (from) => { let n = 0; for (let c = from; c && c !== mb; c = commits.get(c).parent) n++; return n; };
+      const ahead = count(headSha), behind = count(baseSha);
+      const status = ahead && behind ? "diverged" : ahead ? "ahead" : behind ? "behind" : "identical";
+      return reply(200, {
+        status, ahead_by: ahead, behind_by: behind,
+        base_commit: { sha: baseSha }, merge_base_commit: { sha: mb },
+      });
     }],
 
     ["GET", new RegExp(`^${R}/pulls$`), ({ q }) => {

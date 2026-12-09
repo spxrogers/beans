@@ -373,3 +373,46 @@ test("fake GitHub rejects endpoints it does not model", async () => {
   const { fetch } = setup();
   await assert.rejects(fetch("https://api.github.com/repos/o/r/pulls/1/files", { method: "GET", headers: {} }), /fake GitHub: unexpected GET/);
 });
+
+test("if the open PR merges and its branch is deleted before the write, the rating goes to a fresh PR", async () => {
+  const { state, run, tick } = setup({}, { deleteBranchOnMerge: true });
+  const a = await run("spxrogers", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const first = state.prs[0];
+  tick(30);
+  let fired = false;
+  state.intercept = (method, p) => {
+    if (!fired && method === "GET" && p.endsWith("/status")) {
+      fired = true; // merges right after inspectPr read the PR as open
+      state.setStatus(first.head.sha, { context: "validate", state: "success", description: "data ok, merging" });
+    }
+  };
+  const b = await run("spxrogers", { type: "rate", can: "amys-trad", s: { flavor: 3 } });
+  assert.ok(fired);
+  assert.equal(first.merged, true);
+  assert.equal(state.branches.has(first.head.ref), false, "head branch deleted on merge");
+  assert.equal(state.prs.length, 2);
+  const fresh = state.prs[1];
+  assert.deepEqual(b.pr, { number: fresh.number, url: fresh.html_url });
+  assert.equal(state.file(fresh.head.ref, SPX), SEED[SPX] + line(a.entry) + line(b.entry));
+  assert.deepEqual(state.prDiff(fresh.number).map((d) => d.path), [SPX]);
+});
+
+test("carry-over does not bring back a line the owner removed on main while the PR was stuck", async () => {
+  const old = [
+    { ts: "2026-12-07T10:00:00Z", can: "ortega", s: { flavor: 2 } },
+    { ts: "2026-12-08T10:00:00Z", can: "amys-trad", s: { flavor: 1 }, notes: "spam spam spam" },
+  ];
+  const { state, run, now } = setup({ [BF]: old.map(line).join("") });
+  const a = await run("beanfriend", { type: "rate", can: "heb-charro", s: { flavor: 4 } });
+  const first = state.prs[0];
+  assert.equal(state.file(first.head.ref, BF), line(old[0]) + line(old[1]) + line(a.entry));
+
+  state.commit("main", BF, line(old[0]), "Remove @beanfriend's 2026-12-08T10:00:00Z entry (#99)");
+  assert.equal(state.pull(first.number).mergeable, false);
+
+  const b = await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 3 } });
+  assert.equal(first.state, "closed");
+  const fresh = state.prs[1];
+  assert.equal(state.file(fresh.head.ref, BF), line(old[0]) + line(a.entry) + line(b.entry), "the removed line stays removed");
+  assert.ok(checkPr(state, fresh.number, now()).ok);
+});
