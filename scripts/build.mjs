@@ -36,6 +36,14 @@ try {
   fail([`could not read data: ${e.message}`]);
 }
 
+const within = (inner, outer) => inner === outer || inner.startsWith(outer.endsWith("/") ? outer : outer + "/");
+for (const protectedDir of [root, dataDir]) {
+  if (within(protectedDir, outDir)) {
+    console.error(`Refusing to build into ${outDir}: it is, or contains, ${protectedDir}`);
+    process.exit(1);
+  }
+}
+
 const errors = validateDataset({ cans, ratingFiles, weights, blocked });
 if (errors.length) fail(errors);
 
@@ -43,12 +51,13 @@ const blockedSet = new Set(blocked);
 const entriesByLogin = new Map([...ratingFiles].map(([login, text]) => [login, parseJsonl(text)]));
 const ratings = latestPerPerson(entriesByLogin, blockedSet).sort((a, b) => a.ts.localeCompare(b.ts) || a.by.localeCompare(b.by));
 const submissions = [...entriesByLogin]
+  .filter(([by]) => !blockedSet.has(by))
   .flatMap(([by, entries]) => entries.map((e) => ({ ...e, by })))
   .sort((a, b) => a.ts.localeCompare(b.ts) || a.by.localeCompare(b.by));
 
 const beans = {
   version: 1,
-  owner: process.env.OWNER_LOGIN || OWNER_LOGIN,
+  owner: (process.env.OWNER_LOGIN || OWNER_LOGIN).toLowerCase(),
   builtAt: new Date().toISOString().slice(0, 19) + "Z",
   weights,
   cans: [...cans.values()].sort((a, b) => a.id.localeCompare(b.id)),

@@ -69,3 +69,11 @@ test("slugify", () => {
   const next = slugify("A".repeat(40), "B".repeat(40), taken);
   assert.ok(next.length <= 48 && next.endsWith("-2"));
 });
+
+test("same ts for the same (login, can): the later line wins", () => {
+  const ts = "2026-01-01T00:00:00Z";
+  const m = new Map([["ann", [{ ...L("x", ts), s: { flavor: 2 } }, { ...L("x", ts), s: { flavor: 5 } }]]]);
+  assert.deepEqual(latestPerPerson(m, new Set()).map((r) => r.s.flavor), [5]);
+  const m2 = new Map([["ann", [L("x", ts), { can: "x", ts, retract: true }]]]);
+  assert.deepEqual(latestPerPerson(m2, new Set()), []);
+});
