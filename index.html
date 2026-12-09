@@ -60,11 +60,20 @@ button{cursor:pointer}
 .step .cap{margin:9px -12px -12px;padding:7px 6px 8px;border-top:2px solid var(--ink);font-family:var(--display);font-weight:700;font-synthesis:none;font-size:.78rem;letter-spacing:.06em;color:var(--paper2);background:var(--cobalt);border-radius:0 0 4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .step:nth-child(1) .cap{background:var(--pink)}
 .step:nth-child(2) .cap{background:var(--teal)}
+.step .sc small{font-family:"Karla",sans-serif;font-weight:700;font-size:.74rem}
 .step.empty{border-style:dashed;box-shadow:none;outline:none;background:transparent;color:var(--ink3)}
 .step.empty .pos{background:var(--ink3)}
 .step.empty .nm{font-weight:500}
 .step.empty .cap{background:transparent;color:var(--ink3);border-top-style:dashed}
 .step.empty .art{opacity:.35}
+
+/* ratings toggle: spx (x|o) community */
+.podwrap{min-width:0;display:flex;flex-direction:column;gap:12px}
+.modes{align-self:flex-end;display:inline-flex;align-items:center;gap:4px;font-family:var(--display);font-weight:700;font-synthesis:none;font-size:.92rem;background:var(--paper2);border:2px solid var(--ink);border-radius:99px;padding:4px 5px 4px 13px;box-shadow:2px 2px 0 var(--ink);white-space:nowrap;margin-right:10px}
+.modes button{font:inherit;border:2px solid transparent;background:transparent;border-radius:99px;padding:3px 10px;color:var(--ink2);line-height:1.2}
+.modes button:hover{color:var(--ink);border-color:var(--ink3)}
+.modes button[aria-checked=true]{background:var(--mari);border-color:var(--ink);color:var(--ink)}
+.modes .sw{color:var(--terra);cursor:pointer;user-select:none;padding:0 1px;letter-spacing:.02em}
 
 /* toolbar + tabs */
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0 14px}
@@ -109,41 +118,32 @@ thead th.sticky2{z-index:4;background:var(--masa)}
 thead th.group.sticky2{background:var(--teal)}
 tbody tr:hover td.sticky,tbody tr:hover td.sticky2{background:#FFF9EC}
 tbody tr.top1 td.sticky,tbody tr.top1 td.sticky2{background:#FFF1BF}
-.cell{width:100%;height:44px;border:0;background:transparent;padding:0 10px;min-width:0;color:var(--ink);border-radius:0}
-.cell::placeholder{color:var(--ink3)}
-.cell:hover{background:rgba(245,180,0,.14)}
-.cell:focus{background:#FFF0B3;outline:none;box-shadow:inset 0 0 0 2px var(--ink)}
-.cell.num{text-align:right;font-variant-numeric:tabular-nums}
-.cell.wide{min-width:220px}
-.cell.brand{min-width:150px;font-weight:700}
-.cell.notes{min-width:260px}
-.cell.store{min-width:140px}
-select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:22px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' stroke='%232B1A12' stroke-width='2' fill='none'/></svg>");background-repeat:no-repeat;background-position:right 8px center}
+tbody tr{cursor:pointer}
+tbody tr:focus{outline:none}
+tbody tr:focus-visible td{background:#FFF0B3;box-shadow:inset 0 2px 0 var(--cobalt),inset 0 -2px 0 var(--cobalt)}
+.txt{padding:0 10px;white-space:nowrap;color:var(--ink)}
+.txt.num{text-align:right;font-variant-numeric:tabular-nums}
+.txt.cat{text-align:center}
+.txt.brand{font-weight:700;min-width:130px}
+.txt.product{min-width:220px}
+.txt.notes{max-width:340px;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.txt.empty{color:var(--ink3)}
 .rank{font-family:var(--display);font-weight:700;font-synthesis:none;text-align:center;color:var(--ink3);font-size:.95rem}
 .rank.r1,.rank.r2,.rank.r3{color:var(--ink)}
 .rank.r1{color:var(--pink)}
 .rank.r2{color:var(--teal)}
 .rank.r3{color:var(--cobalt)}
 .calc{padding:0 10px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
-.score{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 10px;font-variant-numeric:tabular-nums;font-weight:700}
+.score{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 10px;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .score .bar{margin:0;width:60px;height:10px;border:1.5px solid var(--ink);border-radius:2px;background:var(--paper2);overflow:hidden;display:block}
 .score .bar i{display:block;height:100%;background:var(--pink);transition:width .45s cubic-bezier(.2,.8,.2,1)}
 .score.none{color:var(--ink3);font-weight:400}
 
-/* score picker */
-.pick{display:flex;gap:3px;padding:0 8px;height:44px;align-items:center;justify-content:center}
-.pick button{width:20px;height:24px;border-radius:3px;border:1.5px solid var(--ink3);background:transparent;color:transparent;font-size:.7rem;padding:0;transition:transform .12s,background .12s}
-.pick button:hover{transform:translateY(-1px);border-color:var(--ink)}
-.pick[data-v="1"] button:nth-child(-n+1),.pick[data-v="2"] button:nth-child(-n+2),.pick[data-v="3"] button:nth-child(-n+3),.pick[data-v="4"] button:nth-child(-n+4),.pick[data-v="5"] button:nth-child(-n+5){border-color:var(--ink);color:var(--ink);font-weight:700}
-.pick[data-v="1"] button:nth-child(-n+1){background:var(--s1);color:#fff}
-.pick[data-v="2"] button:nth-child(-n+2){background:var(--s2)}
-.pick[data-v="3"] button:nth-child(-n+3){background:var(--s3)}
-.pick[data-v="4"] button:nth-child(-n+4){background:var(--s4)}
-.pick[data-v="5"] button:nth-child(-n+5){background:var(--s5);color:#fff}
-.pick button:last-child{display:none}
-.del{border:0;background:transparent;color:var(--ink3);width:40px;height:44px;font-size:1.2rem;line-height:1}
-.del:hover{color:var(--terra)}
 .empty-state{padding:56px 20px;text-align:center;color:var(--ink2);font-size:1.05rem}
+.status{display:none}
+#tab-ratings:not([data-state=ready]) .status{display:block}
+#tab-ratings:not([data-state=ready]) .gridwrap,#tab-ratings:not([data-state=ready]) .cards{display:none}
+.status .btn{margin-top:14px}
 
 /* weights */
 .weights{padding:18px 22px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 30px}
@@ -152,6 +152,7 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
 .w small{grid-column:1;color:var(--ink2);font-size:.82rem}
 .w output{grid-column:2;grid-row:1/3;font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1.5rem;text-align:right;color:var(--pink)}
 .w input[type=range]{grid-column:1/3;width:100%;margin:8px 0 2px;accent-color:var(--pink);height:22px}
+.wlabel{font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1.1rem;color:var(--terra);margin:0;padding:18px 22px 0}
 .wfoot{padding:10px 22px 20px;display:flex;justify-content:space-between;align-items:center;color:var(--ink2);font-size:.9rem;flex-wrap:wrap;gap:10px}
 .wfoot b{color:var(--ink)}
 
@@ -195,6 +196,8 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
 .card .sc .bar i{display:block;height:100%;background:var(--pink)}
 .card .sc .n{font-size:.68rem;color:var(--ink2);font-family:"Karla",sans-serif;font-weight:400;display:block;margin-top:2px}
 
+.scrim{position:fixed;inset:0;z-index:29;display:none;background:rgba(43,26,18,.45)}
+.scrim.on{display:block}
 .sheet{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;background:var(--paper)}
 .sheet.on{display:flex}
 .sheet-h{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:2px solid var(--ink);background:var(--masa)}
@@ -204,6 +207,30 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
 .sheet-b{overflow:auto;padding:14px 14px 40px;-webkit-overflow-scrolling:touch}
 .sheet h4{font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1rem;color:var(--terra);margin:24px 0 8px}
 .sheet h4:first-child{margin-top:2px}
+.sheet h4 small{font-family:"Karla",sans-serif;color:var(--ink2);font-size:.85rem}
+.shtitle{margin:2px 0 0;line-height:1.15}
+.shtitle b{display:block;font-family:var(--display);font-weight:700;font-synthesis:none;font-size:1.5rem;color:var(--ink)}
+.shtitle span{display:block;color:var(--ink2);margin-top:3px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0}
+.facts div{min-width:0;border-bottom:1px solid var(--masa2);padding-bottom:6px}
+.facts dt{font-size:.76rem;color:var(--ink2);font-weight:700}
+.facts dd{margin:1px 0 0;font-weight:700;overflow-wrap:anywhere}
+.facts dd.none{color:var(--ink3);font-weight:400}
+.raters{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rater{background:var(--paper2);border:2px solid var(--ink);border-radius:var(--r);padding:10px 12px;box-shadow:2px 2px 0 var(--ink);min-width:0}
+.rater .rh{display:flex;align-items:baseline;gap:8px}
+.rater .who{font-weight:700;overflow-wrap:anywhere}
+.rater .rs{margin-left:auto;font-family:var(--display);font-weight:700;font-synthesis:none;font-variant-numeric:tabular-nums;color:var(--terra);font-size:1.1rem}
+.rater .rn{margin:8px 0 0;overflow-wrap:anywhere;white-space:pre-line}
+.rater .rt{display:block;margin-top:6px;color:var(--ink3);font-size:.78rem}
+.minis{display:grid;grid-template-columns:max-content max-content max-content;gap:3px 10px;align-items:center;margin-top:8px;font-size:.82rem}
+.minis .ml{color:var(--ink2)}
+.minis .mv{font-weight:700;font-variant-numeric:tabular-nums}
+.mp{display:inline-flex;gap:3px}
+.mp i{display:block;width:14px;height:10px;border:1.5px solid var(--ink3);border-radius:2px}
+.mp i.on{background:var(--pc);border-color:var(--ink)}
+.mp i.half{background:linear-gradient(90deg,var(--pc) 50%,transparent 50%);border-color:var(--ink)}
+.nobody{color:var(--ink2);font-style:italic;margin:0}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .f .fld{display:flex;flex-direction:column;gap:4px}
 .f .fld.full{grid-column:1/3}
@@ -225,6 +252,11 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
 .mpick[data-v="5"] button:nth-child(-n+5){background:var(--s5);color:#fff}
 .sheet-f{display:flex;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--ink);background:var(--masa)}
 .sheet-f .btn{flex:1;text-align:center;padding:13px}
+@media (min-width:801px){
+  .sheet{inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:min(640px,calc(100vw - 48px));max-height:min(88vh,860px);border:2px solid var(--ink);border-radius:var(--r);box-shadow:6px 6px 0 var(--ink);overflow:hidden}
+  .sheet-f{padding-bottom:12px}
+  .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 
 @media (max-width:800px){
   .bunting{height:54px;background-size:330px 54px}
@@ -253,6 +285,11 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
   .step .nm{font-size:.82rem}
   .step .pd{font-size:.68rem}
   .step .cap{margin:7px -6px -8px;padding:5px 4px 6px;font-size:.6rem;letter-spacing:.04em}
+  .step .sc small{display:block;font-size:.56rem;margin-top:1px}
+  .step .sc small .dot{display:none}
+  .podium.community .step{padding-top:44px}
+  .podium.community .step:nth-child(1){padding-top:46px}
+  .modes{align-self:center;margin-right:0}
   .bar{flex-direction:column;align-items:stretch;gap:10px;margin:12px 0}
   .tabs{display:flex}
   .tabs button{flex:1;padding:11px 6px}
@@ -265,7 +302,6 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
   .menu.on{display:block}
   .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:13px 14px;border-radius:4px;color:var(--ink);font-weight:700}
   .menu button:active{background:var(--masa)}
-  .menu button.danger{color:var(--terra)}
   .method{padding:18px 14px 22px}
   .weights{grid-template-columns:1fr;padding:8px 14px 4px;gap:0}
   .wfoot{padding:10px 14px 18px}
@@ -300,7 +336,10 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
     <h2>Every can gets a fair shake. Score it, weigh it, crown it.</h2>
     <p>Score each can 1 to 5 in five categories, then decide what matters: bean flavor counts triple, and a tinny finish drags down everything else. The podium reshuffles the moment you change your mind.</p>
   </div>
-  <div class="podium" id="podium" aria-label="Top three"></div>
+  <div class="podwrap">
+    <div class="modes" role="radiogroup" aria-label="Ratings">Ratings: <button role="radio" data-mode="spx">spx</button> <span class="sw" aria-hidden="true">(x|o)</span> <button role="radio" data-mode="community">community</button></div>
+    <div class="podium" id="podium" aria-label="Top three"></div>
+  </div>
 </section>
 
 <div class="bar">
@@ -310,23 +349,22 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
     <button role="tab" aria-selected="false" data-tab="method">Method</button>
   </div>
   <div class="actions">
-    <button class="btn" id="btnImport">Import JSON</button>
-    <input type="file" id="fileIn" accept="application/json" hidden>
     <button class="btn" id="btnJson">Export JSON</button>
     <button class="btn" id="btnCsv">Export CSV</button>
-    <button class="btn danger" id="btnReset">Clear all</button>
     <button class="btn primary" id="btnAdd">+ Add a can</button>
   </div>
 </div>
 
-<section class="panel" id="tab-ratings">
+<section class="panel" id="tab-ratings" data-state="loading">
+  <div class="status empty-state" id="status" aria-live="polite"><div class="bean"></div><div id="statusTxt">Warming up the beans…</div></div>
   <div class="gridwrap"><table id="grid"><thead></thead><tbody></tbody></table></div>
   <div class="cards" id="cards"></div>
 </section>
 
 <section class="panel" id="tab-weights" hidden>
+  <h3 class="wlabel" id="wLabel">Your weights (just for you)</h3>
   <div class="weights" id="weights"></div>
-  <div class="wfoot"><span>Total weight <b id="wTotal"></b>. Weights are relative, so 0 sends a category home early.</span><button class="btn" id="btnWReset">Reset to defaults</button></div>
+  <div class="wfoot"><span>Total weight <b id="wTotal"></b>. Weights are relative, so 0 sends a category home early. Moving these re-ranks the cans in this browser only.</span><button class="btn" id="btnWReset">Back to Steven's weights</button></div>
 </section>
 
 <section class="panel" id="tab-method" hidden>
@@ -345,24 +383,26 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
     <div>
       <h3>How this page works</h3>
       <ul>
-        <li>Everything saves to this browser on its own. Export JSON to carry it to another device; import it to restore.</li>
+        <li>Ratings live in a public GitHub repo as plain files. Every rating, Steven's included, lands as its own pull request.</li>
+        <li><b>spx</b> shows Steven's own scores. <b>community</b> averages every rater's weighted score.</li>
         <li>Click a column header to sort. Click again to flip it.</li>
-        <li>Click a score pip to set it; click the same pip again to clear it.</li>
+        <li>Tap a pip once for a whole point, and tap the same pip again to make it a half: 3, then 3.5, then back to 3.</li>
         <li>Weighted score = Σ(score × weight) ÷ Σ(weights of scored categories).</li>
-        <li><span class="kbd">Tab</span> walks across cells like a spreadsheet.</li>
+        <li>Click a can, or press <span class="kbd">Enter</span> on its row, to see every rater's scores and notes.</li>
       </ul>
     </div>
   </div>
 </section>
 
-<footer class="foot"><span>Refried Index is a personal taste test. No bean paid for placement.</span><span id="saved">Saved locally</span></footer>
+<footer class="foot"><span>Refried Index is a personal taste test. No bean paid for placement.</span><span><span id="saved">Loading the beans…</span> · <a id="signin" href="/api/auth/login?return=%2F">Sign in with GitHub</a></span></footer>
 </div>
 <div class="fab"><button class="btn primary" id="fabAdd">+ Add a can</button><button class="btn more" id="fabMore" aria-label="More">⋯</button></div>
-<div class="menu" id="menu"><button data-act="import">Import JSON</button><button data-act="json">Export JSON</button><button data-act="csv">Export CSV</button><button data-act="reset" class="danger">Clear all</button></div>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true">
-  <div class="sheet-h"><button class="btn" id="shClose">Done</button><div class="live"><b id="shScore">–</b><small id="shRank">unranked</small></div></div>
-  <div class="sheet-b" id="shBody"></div>
-  <div class="sheet-f"><button class="btn danger" id="shDel">Delete</button><button class="btn primary" id="shNext">Done</button></div>
+<div class="menu" id="menu"><button data-act="json">Export JSON</button><button data-act="csv">Export CSV</button></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <div class="sheet-h"><button class="btn" id="shClose">Close</button><div class="live"><b id="shScore">–</b><small id="shRank">unranked</small></div></div>
+  <div class="sheet-b" id="shBody" tabindex="0"></div>
+  <div class="sheet-f"><button class="btn primary" id="shDone">Done</button></div>
 </div>
 <template id="beanTpl"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"  aria-hidden="true">
   <style>
@@ -425,79 +465,144 @@ select.cell{min-width:120px;appearance:none;-webkit-appearance:none;cursor:point
 
 <script>
 const CATS=[
- ["flavor","Bean flavor",3,"Does it taste like beans? Rich and earthy vs. bland, pasty or sweet"],
- ["seasoning","Seasoning",2,"Salt, spice, sweetness, aromatics: balanced vs. flat or overdone"],
- ["texture","Texture",2,"Creamy and spreadable vs. gritty, gummy, runny or stiff"],
- ["finish","Finish",2,"Clean aftertaste vs. tinny or metallic"],
- ["doctor","Doctorability",1,"How much it improves with add-ins. Leave blank if it needs none"],
+ ["flavor","Bean flavor","Does it taste like beans? Rich and earthy vs. bland, pasty or sweet"],
+ ["seasoning","Seasoning","Salt, spice, sweetness, aromatics: balanced vs. flat or overdone"],
+ ["texture","Texture","Creamy and spreadable vs. gritty, gummy, runny or stiff"],
+ ["finish","Finish","Clean aftertaste vs. tinny or metallic"],
+ ["doctor","Doctorability","How much it improves with add-ins. Blank means it needed none"],
 ];
-const REC=[
- ["brand","Brand","text"],["product","Product","text"],["beanType","Bean","sel",["Pinto","Black","Mixed","Other"]],
- ["fatType","Fat","sel",["Lard","Vegetable oil","None","Other"]],["sodium","Sodium mg","num"],["serving","Serving g","num"],
- ["ingredients","Ingr. #","num"],["netWt","Net oz","num"],["price","Price $","num"],["store","Store","text"],["date","Tasted","date"],
+const CAT_KEYS=CATS.map(c=>c[0]);
+const DEFAULT_WEIGHTS={flavor:3,seasoning:2,texture:2,finish:2,doctor:1};
+/* can facts: key, table header, sheet label, type */
+const FACTS=[
+ ["brand","Brand","Brand","text"],["product","Product","Product","text"],["beanType","Bean","Bean","text"],["fatType","Fat","Fat","text"],
+ ["sodium","Sodium mg","Sodium","num"],["serving","Serving g","Serving","num"],["ingredients","Ingr. #","Ingredients","num"],
+ ["netWt","Net oz","Net weight","num"],["price","Price $","Price","num"],["store","Store","Store","text"],
 ];
-/* Real ratings so far. Loaded only when the browser has no saved data. */
-const SEED_ROWS=[
- {id:"heb-charro",brand:"H-E-B",product:"Texas Style Refried Charro Beans",beanType:"Pinto",fatType:"Vegetable oil",sodium:630,serving:130,ingredients:12,netWt:16,price:"",store:"H-E-B",date:"2026-12-08",notes:"OMG. Fantastic. Tomato, jalapeño and cilantro do the work. No doctoring needed. Salty (630 mg).",s:{flavor:4,seasoning:5,texture:5,finish:5}},
- {id:"amys-trad",brand:"Amy's",product:"Organic Traditional Refried Beans",beanType:"Pinto",fatType:"Vegetable oil",sodium:450,serving:130,ingredients:7,netWt:15.4,price:"",store:"",date:"2026-11-10",notes:"Kinda sweet, gummy. A splash of oat milk and seasonings fixes a lot.",s:{flavor:3,seasoning:2,texture:2,finish:3,doctor:4}},
-];
-const KEY="refried-index-v2"; // v2 = 5-category scheme; v1 (11 categories) is ignored
-const uid=()=>Math.random().toString(36).slice(2,9);
-const blank=()=>({id:uid(),brand:"",product:"",beanType:"",fatType:"",sodium:"",serving:"",ingredients:"",netWt:"",price:"",store:"",date:"",notes:"",s:{}});
-let state={weights:Object.fromEntries(CATS.map(c=>[c[0],c[2]])),rows:[],sort:{key:"rank",asc:true}};
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.rows){state={...state,...s}}}catch(e){}
-if(!state.rows.length){state.rows=SEED_ROWS.map(r=>({...blank(),...r,s:{...r.s}}))}
+const UNIT={sodium:v=>v+" mg",serving:v=>v+" g",netWt:v=>v+" oz",price:v=>"$"+v.toFixed(2)};
+/* localStorage holds only the sort, the visitor's weights and pending submissions (refried-index-pending, Task 8) */
+const LS={sort:"refried-index-sort",weights:"refried-index-myweights"};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const lsSet=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const validWeights=w=>w&&typeof w==="object"&&CAT_KEYS.every(k=>Number.isInteger(w[k])&&w[k]>=0&&w[k]<=5)?Object.fromEntries(CAT_KEYS.map(k=>[k,w[k]])):null;
+const SORT_KEYS=["rank","tasted","ppo","score","notes",...FACTS.map(f=>f[0]),...CAT_KEYS];
+const validSort=s=>s&&SORT_KEYS.includes(s.key)&&typeof s.asc==="boolean"?{key:s.key,asc:s.asc}:null;
+
+let data=null; /* /data/beans.json: {version, owner, builtAt, weights, cans, ratings} */
+let mode=new URLSearchParams(location.search).get("view")==="community"?"community":"spx";
+let sort=validSort(lsGet(LS.sort))||{key:"rank",asc:true};
+let myWeights=validWeights(lsGet(LS.weights)); /* null: Steven's official weights */
+const officialWeights=()=>data?.weights||DEFAULT_WEIGHTS;
+const weights=()=>myWeights||officialWeights();
+
+/* Copied from lib/aggregate.mjs. tests/e2e/run.mjs pins the results. */
+function weightedScore(s, weights) {
+  let n = 0;
+  let d = 0;
+  for (const k of CAT_KEYS) {
+    const v = s?.[k];
+    if (typeof v === "number") { n += v * weights[k]; d += weights[k]; }
+  }
+  return d > 0 ? n / d : null;
+}
+function communityScore(ratings, weights) {
+  let sum = 0;
+  let scored = 0;
+  for (const r of ratings) {
+    const w = weightedScore(r.s, weights);
+    if (w !== null) { sum += w; scored++; }
+  }
+  return { score: scored ? sum / scored : null, count: ratings.length };
+}
 
 const $=s=>document.querySelector(s);
-const scoreOf=r=>{let n=0,d=0;for(const [k] of CATS){const v=r.s[k];if(v){n+=v*state.weights[k];d+=state.weights[k]}}return d?n/d:null};
-const ppo=r=>(r.price!==""&&r.netWt>0)?r.price/r.netWt:null;
-const save=()=>{localStorage.setItem(KEY,JSON.stringify(state));$("#saved").textContent="Saved "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
+/* Build DOM from data with text nodes only: strings become text, never markup. */
+function h(tag,props,...kids){
+  const el=document.createElement(tag);
+  for(const [k,v] of Object.entries(props||{})){
+    if(v==null||v===false)continue;
+    if(k==="class")el.className=v;else el.setAttribute(k,v===true?"":String(v));
+  }
+  for(const c of kids.flat(Infinity)){if(c==null||c===false)continue;el.append(c instanceof Node?c:String(c))}
+  return el;
+}
 let tt;const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)};
+const loginUrl=()=>"/api/auth/login?return="+encodeURIComponent(location.pathname+location.search);
+const isNum=v=>typeof v==="number"&&Number.isFinite(v);
+const ppo=c=>isNum(c.price)&&isNum(c.netWt)&&c.netWt>0?c.price/c.netWt:null;
+const fmtScore=v=>v===null?"–":v.toFixed(2);
+const fmtCat=v=>isNum(v)?String(Math.round(v*100)/100):"–";
+const ratingsLabel=n=>`${n} rating${n===1?"":"s"}`;
+const scoreText=x=>mode==="community"?`${fmtScore(x.score)} · ${ratingsLabel(x.count)}`:fmtScore(x.score);
+const barPct=v=>v?Math.max(0,(v-1)/4*100):0;
+const rankClass=x=>x.rank?"r"+Math.min(x.rank,3):"";
 
+/* One row per can for the current mode. spx: the owner's latest rating, unrated cans hidden.
+   community: the mean of every rater's weighted score. beans.json already holds each person's latest rating. */
 function computed(){
-  const rows=state.rows.map(r=>({r,score:scoreOf(r),ppo:ppo(r)}));
-  const ranked=[...rows].filter(x=>x.score!==null).sort((a,b)=>b.score-a.score);
-  ranked.forEach((x,i)=>x.rank=i+1);
+  if(!data)return [];
+  const W=weights(),byCan=new Map();
+  for(const r of data.ratings){if(!byCan.has(r.can))byCan.set(r.can,[]);byCan.get(r.can).push(r)}
+  const rows=[];
+  for(const can of data.cans){
+    const rs=(byCan.get(can.id)||[]).slice().sort((a,b)=>b.ts.localeCompare(a.ts));
+    let row;
+    if(mode==="spx"){
+      const mine=rs.find(r=>r.by===data.owner);if(!mine)continue;
+      row={score:weightedScore(mine.s,W),count:1,cat:{...mine.s},tasted:mine.tasted||"",notes:mine.notes||"",noteBy:""};
+    }else{
+      const cs=communityScore(rs,W),cat={};
+      for(const k of CAT_KEYS){const v=rs.map(r=>r.s?.[k]).filter(isNum);if(v.length)cat[k]=v.reduce((a,b)=>a+b,0)/v.length}
+      const noted=rs.find(r=>r.notes);
+      row={score:cs.score,count:cs.count,cat,tasted:rs.map(r=>r.tasted||"").sort().pop()||"",notes:noted?noted.notes:"",noteBy:noted?noted.by:""};
+    }
+    rows.push({id:can.id,can,ratings:rs,ppo:ppo(can),rank:null,...row});
+  }
+  rows.filter(x=>x.score!==null).sort((a,b)=>b.score-a.score).forEach((x,i)=>x.rank=i+1);
   return rows;
 }
 function sorted(rows){
-  const {key,asc}=state.sort;const dir=asc?1:-1;
-  const val=x=>key==="rank"?(x.rank??1e9):key==="score"?(x.score??-1):key==="ppo"?(x.ppo??1e9):CATS.some(c=>c[0]===key)?(x.r.s[key]??0):(x.r[key]??"");
+  const {key,asc}=sort;const dir=asc?1:-1;
+  const val=x=>key==="rank"?(x.rank??1e9):key==="score"?(x.score??-1):key==="ppo"?(x.ppo??1e9):CAT_KEYS.includes(key)?(x.cat[key]??0):key==="tasted"||key==="notes"?x[key]:(x.can[key]??"");
   return [...rows].sort((a,b)=>{const A=val(a),B=val(b);if(A===""&&B!=="")return 1;if(B===""&&A!=="")return -1;return (typeof A==="number"&&typeof B==="number")?(A-B)*dir:String(A).localeCompare(String(B))*dir});
 }
+const byRank=rows=>[...rows].sort((a,b)=>(a.rank??1e9)-(b.rank??1e9));
 
+function emptyState(text){const d=h("div",{class:"empty-state"},h("div",{class:"bean"}),text);d.firstChild.innerHTML=beanSVG();return d}
+const emptyText=()=>mode==="spx"?"Steven hasn't scored a can yet. The stage is set and the crowd is hungry.":"No cans yet. The stage is set and the crowd is hungry.";
+
+/* ---- desktop table (read-only) ---- */
+const COLS=1+FACTS.length+2+CATS.length+2;
 function renderHead(){
-  const th=$("#grid thead");
-  th.innerHTML=`<tr>
-    <th class="group sticky"></th><th class="group sticky2 g-rec" colspan="${REC.length+1}">Off the can</th>
-    <th class="group g-sc" colspan="${CATS.length}">Scored 1 (sad) to 5 (fiesta)</th><th class="group g-res" colspan="3">Verdict</th></tr>
+  $("#grid thead").innerHTML=`<tr>
+    <th class="group sticky"></th><th class="group sticky2 g-rec" colspan="${FACTS.length+2}">Off the can</th>
+    <th class="group g-sc" colspan="${CATS.length}">${mode==="spx"?"Scored 1 (sad) to 5 (fiesta)":"Average of every rater, 1 to 5"}</th><th class="group g-res" colspan="2">Verdict</th></tr>
   <tr><th class="sticky" data-k="rank">#</th>
-    ${REC.map((c,i)=>`<th class="${i===0?"sticky2":""}" data-k="${c[0]}">${c[1]}</th>`).join("")}<th data-k="ppo">$/oz</th>
-    ${CATS.map(c=>`<th data-k="${c[0]}" title="${c[3]}">${c[1]}</th>`).join("")}
-    <th data-k="score">Weighted</th><th data-k="notes">Notes</th><th></th></tr>`;
-  th.querySelectorAll("th[data-k]").forEach(h=>{h.addEventListener("click",()=>{const k=h.dataset.k;if(state.sort.key===k)state.sort.asc=!state.sort.asc;else state.sort={key:k,asc:!(k==="score"||CATS.some(c=>c[0]===k))};save();render()})});
+    ${FACTS.map((f,i)=>`<th class="${i===0?"sticky2":""}" data-k="${f[0]}">${f[1]}</th>`).join("")}<th data-k="tasted">Tasted</th><th data-k="ppo">$/oz</th>
+    ${CATS.map(c=>`<th data-k="${c[0]}" title="${c[2]}">${c[1]}</th>`).join("")}
+    <th data-k="score">Weighted</th><th data-k="notes">${mode==="spx"?"Notes":"Latest note"}</th></tr>`;
+  $("#grid thead").querySelectorAll("th[data-k]").forEach(th=>{th.classList.toggle("sorted",th.dataset.k===sort.key);th.classList.toggle("asc",th.dataset.k===sort.key&&sort.asc)});
 }
-
-function render(){
-  const rows=computed();const list=sorted(rows);
-  const tb=$("#grid tbody");
-  $("#grid thead").querySelectorAll("th[data-k]").forEach(h=>{h.classList.toggle("sorted",h.dataset.k===state.sort.key);h.classList.toggle("asc",h.dataset.k===state.sort.key&&state.sort.asc)});
-  if(!list.length){tb.innerHTML=`<tr><td colspan="${REC.length+CATS.length+6}" class="empty-state"><div class="bean">${beanSVG()}</div>No cans yet. The stage is set and the crowd is hungry. Add a can to start.</td></tr>`}
-  else tb.innerHTML=list.map(x=>{const r=x.r;
-    const rec=REC.map((c,i)=>{const [k,,t,opts]=c;const st=i===0?"sticky2":"";
-      if(t==="sel")return `<td class="${st}"><select class="cell" data-id="${r.id}" data-k="${k}"><option value="">—</option>${opts.map(o=>`<option ${r[k]===o?"selected":""}>${o}</option>`).join("")}</select></td>`;
-      return `<td class="${st}"><input class="cell ${t==="num"?"num":""} ${k==="product"?"wide":k==="brand"?"brand":k==="store"?"store":""}" type="${t==="num"?"number":t==="date"?"date":"text"}" ${t==="num"?'step="any" min="0"':""} data-id="${r.id}" data-k="${k}" value="${esc(r[k])}" placeholder="${t==="text"?c[1]:""}"></td>`}).join("");
-    const sc=CATS.map(c=>`<td><div class="pick" data-id="${r.id}" data-k="${c[0]}" data-v="${r.s[c[0]]||0}" title="${c[1]}">${[1,2,3,4,5].map(n=>`<button aria-label="${c[1]} ${n}" data-n="${n}">${n}</button>`).join("")}<button></button></div></td>`).join("");
-    const w=x.score;
-    return `<tr data-id="${r.id}" class="${x.rank===1?"top1":""}">
-      <td class="sticky rank ${x.rank?"r"+Math.min(x.rank,3):""}">${x.rank??"–"}</td>${rec}
-      <td class="calc">${x.ppo!==null?"$"+x.ppo.toFixed(3):"–"}</td>${sc}
-      <td><div class="score ${w===null?"none":""}"><span class="bar"><i style="width:${w?((w-1)/4*100):0}%"></i></span>${w===null?"–":w.toFixed(2)}</div></td>
-      <td><input class="cell notes" data-id="${r.id}" data-k="notes" value="${esc(r.notes)}" placeholder="Notes"></td>
-      <td><button class="del" data-del="${r.id}" aria-label="Delete row">×</button></td></tr>`}).join("");
-  renderPodium(rows);renderTicker(rows);renderCards(rows);
+const scoreCell=x=>h("div",{class:"score"+(x.score===null?" none":"")},h("span",{class:"bar"},h("i",{style:`width:${barPct(x.score)}%`})),scoreText(x));
+function renderTable(rows){
+  renderHead();
+  const tb=$("#grid tbody"),list=sorted(rows);
+  if(!list.length){tb.replaceChildren(h("tr",{},h("td",{colspan:COLS},emptyState(emptyText()))));return}
+  const cell=(k,text,cls)=>h("td",{class:k==="brand"?"sticky2":null,"data-k":k},h("div",{class:"txt "+cls+(text===""||text==="–"?" empty":"")},text===""?"–":text));
+  tb.replaceChildren(...list.map(x=>{
+    const c=x.can,note=x.notes?(mode==="community"?`@${x.noteBy}: `:"")+x.notes:"";
+    const tr=h("tr",{"data-id":x.id,tabindex:"0",class:x.rank===1?"top1":null,"aria-label":`${c.brand} ${c.product}, ${x.rank?"rank "+x.rank:"unranked"}, score ${scoreText(x)}`},
+      h("td",{class:`sticky rank ${rankClass(x)}`},x.rank??"–"),
+      FACTS.map(([k,,,t])=>cell(k,c[k]===undefined?"":String(c[k]),(t==="num"?"num ":"")+k)),
+      cell("tasted",x.tasted,""),
+      h("td",{class:"calc"},x.ppo!==null?"$"+x.ppo.toFixed(3):"–"),
+      CAT_KEYS.map(k=>cell(k,fmtCat(x.cat[k]),"num cat")),
+      h("td",{"data-k":"score"},scoreCell(x)),
+      cell("notes",note,"notes"));
+    if(note)tr.lastChild.firstChild.title=note;
+    return tr;
+  }));
 }
-const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 
 /* lotería can illustration: a woodcut-style can in the card's colour */
 const CAPS=["El Campeón","El Segundo","El Tercero"];
@@ -515,100 +620,208 @@ const canArt=col=>`<svg class="art" viewBox="0 0 120 100" aria-hidden="true">
   </g></svg>`;
 
 function renderPodium(rows){
-  const top=[...rows].filter(x=>x.score!==null).sort((a,b)=>b.score-a.score).slice(0,3);
-  const p=$("#podium");
-  p.innerHTML=[0,1,2].map(i=>{const x=top[i];if(!x)return `<div class="step empty"><div class="pos">${i+1}</div>${canArt("#C9B58F")}<div class="nm">Empty chair</div><div class="pd">score a can to fill it</div><div class="cap">${CAPS[i]}</div></div>`;
-    return `<div class="step"><div class="pos">${i+1}</div><div class="sc">${x.score.toFixed(2)}</div>${canArt(CARDCOL[i])}<div class="nm">${esc(x.r.brand)||"Unnamed"}</div><div class="pd">${esc(x.r.product)||"—"}</div><div class="cap">${CAPS[i]}</div></div>`}).join("");
+  const top=byRank(rows.filter(x=>x.score!==null)).slice(0,3),p=$("#podium");
+  p.classList.toggle("community",mode==="community");
+  p.replaceChildren(...[0,1,2].map(i=>{
+    const x=top[i],step=h("div",{class:"step"+(x?"":" empty")},h("div",{class:"pos"},i+1));
+    if(x)step.append(h("div",{class:"sc"},fmtScore(x.score),mode==="community"?h("small",{},h("span",{class:"dot"}," · "),ratingsLabel(x.count)):null));
+    step.insertAdjacentHTML("beforeend",canArt(x?CARDCOL[i]:"#C9B58F"));
+    step.append(h("div",{class:"nm"},x?(x.can.brand||"Unnamed"):"Empty chair"),h("div",{class:"pd"},x?(x.can.product||"—"):"score a can to fill it"),h("div",{class:"cap"},CAPS[i]));
+    return step;
+  }));
 }
 function renderTicker(rows){
-  const sc=rows.filter(x=>x.score!==null);$("#tCount").textContent=rows.length;
+  const sc=rows.filter(x=>x.score!==null);
+  $("#tCount").textContent=rows.filter(x=>x.count>0).length;
   $("#tAvg").textContent=sc.length?(sc.reduce((a,x)=>a+x.score,0)/sc.length).toFixed(2):"–";
-  const ch=rows.filter(x=>x.ppo!==null).sort((a,b)=>a.ppo-b.ppo)[0];$("#tCheap").textContent=ch?`$${ch.ppo.toFixed(3)} ${ch.r.brand||""}`.trim():"–";
+  const ch=rows.filter(x=>x.ppo!==null).sort((a,b)=>a.ppo-b.ppo)[0];
+  $("#tCheap").textContent=ch?`$${ch.ppo.toFixed(3)} ${ch.can.brand||""}`.trim():"–";
+}
+function renderModes(){
+  document.querySelectorAll(".modes [role=radio]").forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute("aria-checked",String(on));b.tabIndex=on?0:-1});
+  $(".modes .sw").textContent=mode==="spx"?"(x|o)":"(o|x)";
 }
 function renderWeights(){
-  $("#weights").innerHTML=CATS.map(c=>`<div class="w"><label for="w-${c[0]}">${c[1]}</label><small>${c[3]}</small><output for="w-${c[0]}">${state.weights[c[0]]}</output><input id="w-${c[0]}" type="range" min="0" max="5" step="1" value="${state.weights[c[0]]}" data-w="${c[0]}"></div>`).join("");
-  $("#wTotal").textContent=Object.values(state.weights).reduce((a,b)=>a+b,0);
+  const W=weights();
+  $("#weights").innerHTML=CATS.map(c=>`<div class="w"><label for="w-${c[0]}">${c[1]}</label><small>${c[2]}</small><output for="w-${c[0]}">${W[c[0]]}</output><input id="w-${c[0]}" type="range" min="0" max="5" step="1" value="${W[c[0]]}" data-w="${c[0]}"></div>`).join("");
+  $("#wTotal").textContent=Object.values(W).reduce((a,b)=>a+b,0);
 }
-
-/* events */
-const grid=$("#grid");
-grid.addEventListener("input",e=>{const el=e.target;if(!el.dataset.id||!el.dataset.k)return;const r=state.rows.find(r=>r.id===el.dataset.id);if(!r)return;
-  r[el.dataset.k]=el.type==="number"?(el.value===""?"":+el.value):el.value;save();
-  if(["price","netWt","brand","product"].includes(el.dataset.k))soft(r.id)});
-grid.addEventListener("change",e=>{if(e.target.tagName==="SELECT"){const r=state.rows.find(r=>r.id===e.target.dataset.id);r[e.target.dataset.k]=e.target.value;save()}});
-grid.addEventListener("click",e=>{
-  const b=e.target.closest(".pick button[data-n]");
-  if(b){const p=b.parentElement;const r=state.rows.find(r=>r.id===p.dataset.id);const n=+b.dataset.n;r.s[p.dataset.k]=(r.s[p.dataset.k]===n)?undefined:n;save();soft(r.id);return}
-  const d=e.target.closest("[data-del]");
-  if(d){const r=state.rows.find(r=>r.id===d.dataset.del);if(confirm(`Delete ${r.brand||"this row"}?`)){state.rows=state.rows.filter(x=>x.id!==r.id);save();render()}}
-});
-/* soft re-render: keep focus, update computed cells in place, then reorder rows (FLIP) */
-function soft(id){
-  const rows=computed();const map=new Map(rows.map(x=>[x.r.id,x]));
-  document.querySelectorAll("#grid tbody tr[data-id]").forEach(tr=>{const x=map.get(tr.dataset.id);if(!x)return;
-    const rk=tr.querySelector(".rank");rk.textContent=x.rank??"–";rk.className="sticky rank "+(x.rank?"r"+Math.min(x.rank,3):"");tr.classList.toggle("top1",x.rank===1);
-    tr.querySelector(".calc").textContent=x.ppo!==null?"$"+x.ppo.toFixed(3):"–";
-    const s=tr.querySelector(".score");s.classList.toggle("none",x.score===null);s.lastChild.textContent=x.score===null?"–":x.score.toFixed(2);s.querySelector("i").style.width=(x.score?((x.score-1)/4*100):0)+"%";
-    if(x.r.id===id)tr.querySelectorAll(".pick").forEach(p=>p.dataset.v=x.r.s[p.dataset.k]||0)});
-  renderPodium(rows);renderTicker(rows);
-  if(state.sort.key==="rank"||state.sort.key==="score"){const tb=$("#grid tbody");const trs=[...tb.children];const first=new Map(trs.map(t=>[t,t.getBoundingClientRect().top]));
-    const order=sorted(rows).map(x=>x.r.id);trs.sort((a,b)=>order.indexOf(a.dataset.id)-order.indexOf(b.dataset.id)).forEach(t=>tb.appendChild(t));
-    trs.forEach(t=>{const d=first.get(t)-t.getBoundingClientRect().top;if(!d)return;t.style.transition="none";t.style.transform=`translateY(${d}px)`;requestAnimationFrame(()=>{t.style.transition="transform .45s cubic-bezier(.2,.8,.2,1)";t.style.transform=""})})}
-}
-$("#weights").addEventListener("input",e=>{if(!e.target.dataset.w)return;state.weights[e.target.dataset.w]=+e.target.value;e.target.previousElementSibling.textContent=e.target.value;$("#wTotal").textContent=Object.values(state.weights).reduce((a,b)=>a+b,0);save();render()});
-$("#btnWReset").onclick=()=>{state.weights=Object.fromEntries(CATS.map(c=>[c[0],c[2]]));save();renderWeights();render();toast("Weights reset")};
-document.querySelectorAll(".tabs [role=tab]").forEach(t=>t.onclick=()=>{document.querySelectorAll(".tabs [role=tab]").forEach(x=>x.setAttribute("aria-selected",x===t));["ratings","weights","method"].forEach(n=>$("#tab-"+n).hidden=n!==t.dataset.tab)});
-$("#btnAdd").onclick=()=>{const r=blank();r.date=new Date().toISOString().slice(0,10);state.rows.unshift(r);save();render();document.querySelectorAll(".tabs [role=tab]")[0].click();const inp=document.querySelector(`input[data-id="${r.id}"][data-k="brand"]`);if(inp){inp.focus({preventScroll:true});inp.closest("tr").scrollIntoView({block:"nearest"})}};
-$("#btnReset").onclick=()=>{if(confirm("Clear every can? Export first if you want a copy."))
-{state.rows=[];save();render();toast("Cleared")}};
-const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};
-$("#btnJson").onclick=()=>refry("Packing the beans",900,()=>{dl("refried-index.json",JSON.stringify(state,null,2),"application/json");toast("JSON exported")});
-$("#btnCsv").onclick=()=>refry("Packing the beans",900,()=>{const rows=computed();const head=["rank",...REC.map(c=>c[0]),"price_per_oz",...CATS.map(c=>c[0]),"weighted_score","notes"];
-  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
-  const body=sorted(rows).map(x=>[x.rank??"",...REC.map(c=>x.r[c[0]]),x.ppo?.toFixed(4)??"",...CATS.map(c=>x.r.s[c[0]]??""),x.score?.toFixed(3)??"",x.r.notes].map(q).join(","));
-  dl("refried-index.csv",[head.join(","),...body].join("\n"),"text/csv");toast("CSV exported")});
-$("#btnImport").onclick=()=>$("#fileIn").click();
-$("#fileIn").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>refry("Refrying",1100,()=>{try{const s=JSON.parse(t);if(!Array.isArray(s.rows))throw 0;state.rows=s.rows;if(s.weights)state.weights={...state.weights,...s.weights};save();renderWeights();render();toast(`Imported ${s.rows.length} cans`)}catch{toast("That file isn't a Refried Index export")}}));e.target.value=""};
-
 
 /* ---- mobile cards ---- */
 function renderCards(rows){
-  const list=sorted(rows);const c=$("#cards");
-  if(!list.length){c.innerHTML=`<div class="empty-state"><div class="bean">${beanSVG()}</div>No cans yet. The stage is set and the crowd is hungry. Tap + Add a can.</div>`;return}
-  c.innerHTML=list.map(x=>{const r=x.r,w=x.score;const chips=[r.beanType,r.fatType,x.ppo!==null?"$"+x.ppo.toFixed(2)+"/oz":null,r.sodium!==""?r.sodium+"mg":null].filter(Boolean);
-    const n=CATS.filter(k=>r.s[k[0]]).length;
-    return `<button class="card ${x.rank===1?"top1":""}" data-open="${r.id}"><div class="rk ${x.rank?"r"+Math.min(x.rank,3):""}">${x.rank??"–"}</div>
-     <div class="t"><b>${esc(r.brand)||"Unnamed can"}</b><span>${esc(r.product)||"tap to score"}</span>${chips.length?`<small>${chips.map(t=>`<i>${esc(t)}</i>`).join("")}</small>`:""}</div>
-     <div class="sc ${w===null?"none":""}">${w===null?"–":w.toFixed(2)}<span class="n">${n}/${CATS.length} scored</span><span class="bar"><i style="width:${w?((w-1)/4*100):0}%"></i></span></div></button>`}).join("");
+  const list=sorted(rows),el=$("#cards");
+  if(!list.length){el.replaceChildren(emptyState(emptyText()));return}
+  el.replaceChildren(...list.map(x=>{
+    const c=x.can,chips=[c.beanType,c.fatType,x.ppo!==null?"$"+x.ppo.toFixed(2)+"/oz":null,isNum(c.sodium)?c.sodium+"mg":null].filter(Boolean);
+    const scored=CAT_KEYS.filter(k=>isNum(x.cat[k])).length;
+    return h("button",{type:"button",class:"card"+(x.rank===1?" top1":""),"data-open":x.id},
+      h("div",{class:"rk "+rankClass(x)},x.rank??"–"),
+      h("div",{class:"t"},h("b",{},c.brand||"Unnamed can"),h("span",{},c.product||""),chips.length?h("small",{},chips.map(t=>h("i",{},t))):null),
+      h("div",{class:"sc"+(x.score===null?" none":"")},fmtScore(x.score),
+        mode==="community"?[" ",h("span",{class:"n"},"· "+ratingsLabel(x.count))]:h("span",{class:"n"},`${scored}/${CATS.length} scored`),
+        h("span",{class:"bar"},h("i",{style:`width:${barPct(x.score)}%`}))));
+  }));
 }
-let shId=null;
-function openSheet(id){
-  const r=state.rows.find(r=>r.id===id);if(!r)return;shId=id;
-  const fld=(k,l,t,opts)=>t==="sel"?`<div class="fld"><label>${l}</label><select data-k="${k}"><option value="">—</option>${opts.map(o=>`<option ${r[k]===o?"selected":""}>${o}</option>`).join("")}</select></div>`
-    :`<div class="fld ${k==="brand"||k==="product"?"full":""}"><label>${l}</label><input data-k="${k}" type="${t==="num"?"number":t==="date"?"date":"text"}" ${t==="num"?'step="any" min="0" inputmode="decimal"':""} value="${esc(r[k])}"></div>`;
-  $("#shBody").innerHTML=`<h4>Score it</h4>${CATS.map(c=>`<div class="mrow"><div class="lbl">${c[1]}<small>${c[3]}</small></div><div class="mpick" data-k="${c[0]}" data-v="${r.s[c[0]]||0}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${c[1]} ${n}">${n}</button>`).join("")}</div></div>`).join("")}
-    <h4>Off the can</h4><div class="f">${REC.map(c=>fld(c[0],c[1],c[2],c[3])).join("")}<div class="fld full"><label>Notes</label><textarea data-k="notes">${esc(r.notes)}</textarea></div></div>`;
-  updSheetHead();$("#sheet").classList.add("on");document.body.style.overflow="hidden";$("#shBody").scrollTop=0;
+
+function render(){
+  const rows=computed();
+  renderModes();renderPodium(rows);renderTicker(rows);renderTable(rows);renderCards(rows);
 }
-function updSheetHead(){const x=computed().find(x=>x.r.id===shId);if(!x)return;$("#shScore").textContent=x.score===null?"–":x.score.toFixed(2);$("#shRank").textContent=x.rank?`#${x.rank} of ${computed().filter(y=>y.score!==null).length}`:"unranked"}
-function closeSheet(){$("#sheet").classList.remove("on");document.body.style.overflow="";shId=null;render()}
-$("#shClose").onclick=$("#shNext").onclick=closeSheet;
-$("#shDel").onclick=()=>{const r=state.rows.find(r=>r.id===shId);if(confirm(`Delete ${r.brand||"this can"}?`)){state.rows=state.rows.filter(x=>x.id!==shId);save();closeSheet()}};
-$("#shBody").addEventListener("click",e=>{const b=e.target.closest(".mpick button");if(!b)return;const p=b.parentElement;const r=state.rows.find(r=>r.id===shId);const n=+b.dataset.n;r.s[p.dataset.k]=(r.s[p.dataset.k]===n)?undefined:n;p.dataset.v=r.s[p.dataset.k]||0;save();updSheetHead()});
-$("#shBody").addEventListener("input",e=>{const el=e.target;if(!el.dataset.k)return;const r=state.rows.find(r=>r.id===shId);r[el.dataset.k]=el.type==="number"?(el.value===""?"":+el.value):el.value;save();updSheetHead()});
-$("#cards").addEventListener("click",e=>{const c=e.target.closest("[data-open]");if(c)openSheet(c.dataset.open)});
-$("#fabAdd").onclick=()=>{const r=blank();r.date=new Date().toISOString().slice(0,10);state.rows.unshift(r);save();render();openSheet(r.id)};
+
+/* ---- the sheet: full screen on mobile, a centred dialog on desktop ---- */
+let shId=null,shOpener=null;
+function miniPips(v){
+  const el=h("span",{class:"mp","aria-hidden":"true"},[1,2,3,4,5].map(n=>h("i",{class:isNum(v)&&n<=v?"on":isNum(v)&&n-0.5===v?"half":null})));
+  if(isNum(v))el.style.setProperty("--pc",`var(--s${Math.ceil(v)})`);
+  return el;
+}
+function raterItem(r){
+  const W=weights();
+  return h("li",{class:"rater"},
+    h("div",{class:"rh"},h("b",{class:"who"},"@"+r.by),h("span",{class:"rs"},fmtScore(weightedScore(r.s,W)))),
+    h("div",{class:"minis"},CATS.map(([k,label])=>[h("span",{class:"ml"},label),miniPips(r.s?.[k]),h("span",{class:"mv"},isNum(r.s?.[k])?String(r.s[k]):k==="doctor"?"needed none":"–")])),
+    r.notes?h("p",{class:"rn"},r.notes):null,
+    h("small",{class:"rt"},r.tasted?"tasted "+r.tasted:"rated "+r.ts.slice(0,10)));
+}
+function fillSheet(){
+  const rows=computed(),x=rows.find(r=>r.id===shId),can=data.cans.find(c=>c.id===shId);
+  if(!can)return false;
+  const rs=x?x.ratings:data.ratings.filter(r=>r.can===shId).sort((a,b)=>b.ts.localeCompare(a.ts));
+  const ranked=rows.filter(r=>r.score!==null).length;
+  $("#shScore").textContent=x?fmtScore(x.score):"–";
+  $("#shRank").textContent=(x?.rank?`#${x.rank} of ${ranked}`:"unranked")+(mode==="community"?` · ${ratingsLabel(rs.length)}`:" · spx");
+  const p=ppo(can);
+  const facts=FACTS.slice(2).map(([k,,label])=>{const v=can[k];const has=isNum(v)||(typeof v==="string"&&v!=="");return h("div",{},h("dt",{},label),h("dd",{class:has?null:"none"},has?(UNIT[k]&&isNum(v)?UNIT[k](v):String(v)):"—"))});
+  facts.push(h("div",{},h("dt",{},"Price per oz"),h("dd",{class:p===null?"none":null},p===null?"—":"$"+p.toFixed(3))));
+  facts.push(h("div",{},h("dt",{},"Added by"),h("dd",{},can.addedBy?"@"+can.addedBy:"—")));
+  $("#shBody").replaceChildren(
+    h("div",{class:"shtitle",id:"shTitle"},h("b",{},can.brand||"Unnamed can"),h("span",{},can.product||"")),
+    h("h4",{},"Off the can"),h("dl",{class:"facts"},facts),
+    h("h4",{},"Ratings ",h("small",{},"· "+rs.length)),
+    rs.length?h("ol",{class:"raters"},rs.map(raterItem)):h("p",{class:"nobody"},"Nobody has rated this can yet."));
+  return true;
+}
+function openSheet(id,opener){
+  if(!data)return;
+  shId=id;if(!fillSheet()){shId=null;return}
+  shOpener=opener||document.activeElement;
+  $("#sheet").classList.add("on");$("#scrim").classList.add("on");document.body.style.overflow="hidden";$("#shBody").scrollTop=0;
+  $("#shClose").focus();
+}
+function closeSheet(){
+  if(shId===null)return;
+  $("#sheet").classList.remove("on");$("#scrim").classList.remove("on");document.body.style.overflow="";shId=null;
+  if(shOpener&&shOpener.isConnected)shOpener.focus();
+  shOpener=null;
+}
+$("#shClose").onclick=$("#shDone").onclick=$("#scrim").onclick=closeSheet;
+document.addEventListener("keydown",e=>{
+  if(shId===null)return;
+  if(e.key==="Escape"){e.preventDefault();closeSheet();return}
+  if(e.key!=="Tab")return;
+  const sheet=$("#sheet"),f=[...sheet.querySelectorAll("button,a[href],input,select,textarea,[tabindex]:not([tabindex='-1'])")].filter(el=>!el.disabled&&el.getClientRects().length);
+  if(!f.length)return;
+  const first=f[0],last=f[f.length-1],inside=sheet.contains(document.activeElement);
+  if(e.shiftKey&&(!inside||document.activeElement===first)){e.preventDefault();last.focus()}
+  else if(!e.shiftKey&&(!inside||document.activeElement===last)){e.preventDefault();first.focus()}
+});
+
+/* ---- events ---- */
+const grid=$("#grid");
+grid.querySelector("thead").addEventListener("click",e=>{const th=e.target.closest("th[data-k]");if(!th)return;const k=th.dataset.k;
+  sort=sort.key===k?{key:k,asc:!sort.asc}:{key:k,asc:!(k==="score"||CAT_KEYS.includes(k))};lsSet(LS.sort,sort);render()});
+grid.querySelector("tbody").addEventListener("click",e=>{const tr=e.target.closest("tr[data-id]");if(tr)openSheet(tr.dataset.id,tr)});
+grid.querySelector("tbody").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const tr=e.target.closest("tr[data-id]");if(tr){e.preventDefault();openSheet(tr.dataset.id,tr)}});
+$("#cards").addEventListener("click",e=>{const c=e.target.closest("[data-open]");if(c)openSheet(c.dataset.open,c)});
+
+function setMode(m,focus){
+  if(m!==mode){
+    mode=m;
+    const u=new URL(location.href);
+    if(m==="community")u.searchParams.set("view","community");else u.searchParams.delete("view");
+    history.replaceState(history.state,"",u);
+    $("#signin").href=loginUrl();
+    render();
+  }
+  if(focus)$(`.modes [data-mode="${m}"]`).focus();
+}
+const MODES=["spx","community"];
+$(".modes").addEventListener("click",e=>{
+  const b=e.target.closest("[data-mode]");
+  if(b)setMode(b.dataset.mode);
+  else if(e.target.closest(".sw"))setMode(mode==="spx"?"community":"spx");
+});
+$(".modes").addEventListener("keydown",e=>{
+  const step={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];
+  if(!step||!e.target.closest("[data-mode]"))return;
+  e.preventDefault();
+  setMode(MODES[(MODES.indexOf(mode)+step+MODES.length)%MODES.length],true);
+});
+
+$("#weights").addEventListener("input",e=>{const k=e.target.dataset.w;if(!k)return;
+  myWeights={...weights(),[k]:+e.target.value};lsSet(LS.weights,myWeights);
+  e.target.previousElementSibling.textContent=e.target.value;$("#wTotal").textContent=Object.values(myWeights).reduce((a,b)=>a+b,0);render()});
+$("#btnWReset").onclick=()=>{myWeights=null;lsSet(LS.weights,null);renderWeights();render();toast("Back to Steven's weights")};
+document.querySelectorAll(".tabs [role=tab]").forEach(t=>t.onclick=()=>{document.querySelectorAll(".tabs [role=tab]").forEach(x=>x.setAttribute("aria-selected",x===t));["ratings","weights","method"].forEach(n=>$("#tab-"+n).hidden=n!==t.dataset.tab)});
+
+/* Signed out, adding a can starts sign-in. Task 8 opens the add sheet for signed-in users. */
+$("#btnAdd").onclick=$("#fabAdd").onclick=()=>{location.href=loginUrl()};
+
+/* ---- export the current mode: one row per can ---- */
+const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};
+const FACT_KEYS=FACTS.map(f=>f[0]);
+function exportRows(){
+  return byRank(computed()).map(x=>{
+    const o={rank:x.rank,id:x.id,...Object.fromEntries(FACT_KEYS.map(k=>[k,x.can[k]??""])),pricePerOz:x.ppo,score:x.score,ratings:x.count};
+    if(mode==="spx")Object.assign(o,{s:x.cat,tasted:x.tasted,notes:x.notes});
+    return o;
+  });
+}
+$("#btnJson").onclick=()=>{if(!data)return;refry("Packing the beans",900,()=>{
+  dl(`refried-index-${mode}.json`,JSON.stringify({version:1,mode,builtAt:data.builtAt,weights:weights(),rows:exportRows()},null,2),"application/json");toast("JSON exported")})};
+$("#btnCsv").onclick=()=>{if(!data)return;refry("Packing the beans",900,()=>{
+  /* quote every field; a leading = + - @ gets a ' so spreadsheets don't run it as a formula */
+  const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return `"${s.replace(/"/g,'""')}"`};
+  const spx=mode==="spx";
+  const head=["rank","id",...FACT_KEYS,"price_per_oz","score","ratings",...(spx?[...CAT_KEYS,"tasted","notes"]:[])];
+  const body=exportRows().map(r=>[r.rank??"",r.id,...FACT_KEYS.map(k=>r[k]),r.pricePerOz?.toFixed(4)??"",r.score?.toFixed(2)??"",r.ratings,
+    ...(spx?[...CAT_KEYS.map(k=>r.s[k]??""),r.tasted,r.notes]:[])].map(q).join(","));
+  dl(`refried-index-${mode}.csv`,[head.map(q).join(","),...body].join("\n"),"text/csv");toast("CSV exported")})};
 $("#fabMore").onclick=()=>$("#menu").classList.toggle("on");
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#fabMore"))$("#menu").classList.remove("on")});
-$("#menu").addEventListener("click",e=>{const a=e.target.dataset.act;if(!a)return;$("#menu").classList.remove("on");({import:"#btnImport",json:"#btnJson",csv:"#btnCsv",reset:"#btnReset"})[a]&&$({import:"#btnImport",json:"#btnJson",csv:"#btnCsv",reset:"#btnReset"}[a]).click()});
-
+$("#menu").addEventListener("click",e=>{const a=e.target.dataset.act;if(!a)return;$("#menu").classList.remove("on");({json:$("#btnJson"),csv:$("#btnCsv")})[a]?.click()});
 
 /* --- dancing bean --- */
 const beanSVG=()=>document.getElementById("beanTpl").innerHTML;
 document.querySelector(".refry-bean").innerHTML=beanSVG();
+document.querySelector("#status .bean").innerHTML=beanSVG();
 function refry(label,ms,fn){const r=$("#refry");r.querySelector(".refry-txt").textContent=label;r.classList.add("on");setTimeout(()=>{try{fn&&fn()}finally{r.classList.remove("on")}},ms)}
 
-renderHead();renderWeights();render();
+/* ---- load the built data ---- */
+function builtLabel(ts){const d=new Date(ts);return Number.isNaN(d.getTime())?String(ts??""):d.toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}
+async function load(){
+  const panel=$("#tab-ratings");
+  try{
+    const res=await fetch("/data/beans.json",{cache:"no-cache"});
+    if(!res.ok)throw new Error("HTTP "+res.status);
+    const d=await res.json();
+    if(!d||!Array.isArray(d.cans)||!Array.isArray(d.ratings))throw new Error("bad shape");
+    data={...d,owner:String(d.owner||"").toLowerCase(),weights:validWeights(d.weights)||{...DEFAULT_WEIGHTS}};
+  }catch{
+    panel.dataset.state="error";
+    $("#statusTxt").replaceChildren("The beans didn't make it out of the can. Check your connection and give it another go.",h("br"),
+      h("button",{class:"btn",type:"button",id:"btnRetry"},"Reload"));
+    $("#btnRetry").onclick=()=>location.reload();
+    $("#saved").textContent="No data yet";
+    return;
+  }
+  $("#saved").textContent="Data from "+builtLabel(data.builtAt);
+  panel.dataset.state="ready";
+  renderWeights();render();
+}
+$("#signin").href=loginUrl();
+renderModes();renderWeights();renderPodium([]);
+load();
 </script>
 </body>
 </html>
