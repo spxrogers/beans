@@ -32,6 +32,8 @@ function fakeFetch(clock) {
     }
     if (url.endsWith("/graphql")) return res(200, JSON.parse(opts.body).query === "bad" ? { errors: [{ message: "boom" }] } : { data: { ok: 1 } });
     if (url.endsWith("/gone")) return res(204, null);
+    if (url.endsWith("/unauth")) return res(401, { message: "Bad credentials" });
+    if (url.endsWith("/html")) return { status: 200, ok: true, json: async () => { throw new Error("x"); }, text: async () => "<html>" };
     if (url.endsWith("/missing")) return res(404, { message: "Not Found" });
     return res(200, { hello: "world" });
   };
@@ -69,4 +71,29 @@ test("204 gives null json; >=400 throws GitHubError; graphql errors throw", asyn
   await assert.rejects(gh("GET", "/missing"), (e) => e instanceof GitHubError && e.status === 404 && e.message.includes("Not Found"));
   assert.deepEqual(await graphql("q", {}), { ok: 1 });
   await assert.rejects(graphql("bad", {}), GitHubError);
+});
+
+test("401 clears cached token so the next call re-mints", async () => {
+  const clock = { t: new Date("2026-12-09T12:00:00Z") };
+  const fetch = fakeFetch(clock);
+  const { gh } = createGitHub({ appId: "1", privateKey: pkcs8, repo: "o/r", fetch, now: () => clock.t });
+  const count = () => fetch.calls.filter((c) => c.url.endsWith("/access_tokens")).length;
+  await assert.rejects(gh("GET", "/unauth"), (e) => e.status === 401 && e.json.message === "Bad credentials");
+  assert.equal(count(), 1);
+  await gh("GET", "/ok");
+  assert.equal(count(), 2);
+});
+
+test("concurrent first calls mint once", async () => {
+  const clock = { t: new Date("2026-12-09T12:00:00Z") };
+  const fetch = fakeFetch(clock);
+  const { gh } = createGitHub({ appId: "1", privateKey: pkcs8, repo: "o/r", fetch, now: () => clock.t });
+  await Promise.all([gh("GET", "/a"), gh("GET", "/b"), gh("GET", "/c")]);
+  assert.equal(fetch.calls.filter((c) => c.url.endsWith("/access_tokens")).length, 1);
+});
+
+test("non-JSON success body gives json null", async () => {
+  const clock = { t: new Date("2026-12-09T12:00:00Z") };
+  const { gh } = createGitHub({ appId: "1", privateKey: pkcs8, repo: "o/r", fetch: fakeFetch(clock), now: () => clock.t });
+  assert.deepEqual(await gh("GET", "/html"), { status: 200, json: null });
 });
