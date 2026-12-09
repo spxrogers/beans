@@ -191,9 +191,13 @@ export function createFakeGitHub(seedFiles, {
       const count = (from) => { let n = 0; for (let c = from; c && c !== mb; c = commits.get(c).parent) n++; return n; };
       const ahead = count(headSha), behind = count(baseSha);
       const status = ahead && behind ? "diverged" : ahead ? "ahead" : behind ? "behind" : "identical";
+      const a = filesAt(mb), h = filesAt(headSha);
+      const files = [...changed(mb, headSha)].sort().map((filename) => ({
+        filename, status: !a.has(filename) ? "added" : !h.has(filename) ? "removed" : "modified",
+      }));
       return reply(200, {
         status, ahead_by: ahead, behind_by: behind,
-        base_commit: { sha: baseSha }, merge_base_commit: { sha: mb },
+        base_commit: { sha: baseSha }, merge_base_commit: { sha: mb }, files,
       });
     }],
 

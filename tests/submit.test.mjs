@@ -353,6 +353,30 @@ test("weights moved back to main's values on the open PR: the revert is committe
   assert.equal(again.status, 400);
 });
 
+test("weights moved back while the open PR holds other owner edits: the revert is committed and the PR stays open", async () => {
+  const lines = [{ ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 1 }, notes: "spam" }];
+  const { state, call, now } = setup({ [BF]: lines.map(line).join("") });
+  const official = JSON.parse(SEED["data/weights.json"]);
+  for (const [method, p, body] of [
+    ["PUT", "/api/cans/ortega", { facts: { store: "H-E-B" } }],
+    ["POST", "/api/moderate", { action: "block", who: "spammer" }],
+    ["POST", "/api/moderate", { action: "remove", who: "beanfriend", ts: "2026-12-05T10:00:00Z" }],
+    ["PUT", "/api/weights", { ...official, doctor: 0 }],
+  ]) assert.equal((await call("spxrogers", method, p, body)).status, 201, p);
+  const pr = state.prs[0];
+  const back = await call("spxrogers", "PUT", "/api/weights", official);
+  assert.equal(back.status, 201);
+  const body = await back.json();
+  assert.equal(body.closed, undefined);
+  assert.deepEqual(body.pr, { number: pr.number, url: pr.html_url });
+  assert.equal(pr.state, "open");
+  assert.equal(state.prs.length, 1);
+  assert.deepEqual(state.prDiff(pr.number).map((d) => d.path), ["data/blocked.json", "data/cans/ortega.json", BF], "weights reverted, the rest still pending");
+  assert.equal(state.file(pr.head.ref, "data/weights.json"), SEED["data/weights.json"]);
+  assert.equal(JSON.parse(state.file(pr.head.ref, "data/cans/ortega.json")).store, "H-E-B");
+  assertCheckPasses(state, pr.number, now());
+});
+
 test("a file GitHub won't inline (over 1 MB, encoding none) fails the write instead of reading as empty", async () => {
   const lines = [{ ts: "2026-12-05T10:00:00Z", can: "ortega", s: { flavor: 2 } }];
   const { state, call } = setup({ [BF]: lines.map(line).join("") }, { largePaths: [BF] });

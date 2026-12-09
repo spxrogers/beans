@@ -300,8 +300,11 @@ if the bot PRs merge normally.
   submission turns auto-merge on for their open PR, or you can merge the
   waiting PRs by hand (squash) once `validate` is green. A hand-made PR from a
   fork also waits: its `validate` run goes green but the workflow run shows an
-  error, because it can't turn auto-merge on. Re-run it once merging is back
-  on. To stop people signing in at all, roll back or take the site down
+  error, because it can't turn auto-merge on. Don't re-run it: with
+  `validate` already green the PR is "clean", and GitHub refuses to turn
+  auto-merge on for a clean PR, so the re-run errors the same way. Once
+  auto-merge is back on, merge those PRs by hand (squash, or with your admin
+  bypass). To stop people signing in at all, roll back or take the site down
   instead.
 - **Roll back the site:** Vercel project, Deployments, pick the previous good
   deployment, **Instant Rollback**.
