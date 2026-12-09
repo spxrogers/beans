@@ -521,6 +521,7 @@ const validSort=s=>s&&SORT_KEYS.includes(s.key)&&typeof s.asc==="boolean"?{key:s
 /* Mirrors of lib/schema.mjs, only what the page needs. The server is the authority. */
 const LOGIN_RE=/^[a-z0-9](?:[a-z0-9-]{0,38})$/,CAN_ID_RE=/^[a-z0-9-]{1,48}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 const NOTES_MAX=500;
+const PR_URL_RE=/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d+$/;
 const CAN_ENUMS={beanType:["","Pinto","Black","Mixed","Other"],fatType:["","Lard","Vegetable oil","None","Other"]};
 const TEXT_MAX={brand:60,product:100,store:60};
 
@@ -553,6 +554,9 @@ function communityScore(ratings, weights) {
 }
 
 const $=s=>document.querySelector(s);
+/* Data reaches the DOM through h() only. The few HTML strings left are constant markup, and every
+   value interpolated into one goes through esc(). */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 /* Build DOM from data with text nodes only: strings become text, never markup. */
 function h(tag,props,...kids){
   const el=document.createElement(tag);
@@ -603,7 +607,7 @@ function cleanPending(p){
   const o={by:p.by,can:p.can,ts:p.ts,s,since:p.since,state:p.state==="failed"?"failed":"pending"};
   if(typeof p.notes==="string"&&p.notes&&p.notes.length<=NOTES_MAX)o.notes=p.notes;
   if(typeof p.tasted==="string"&&DATE_RE.test(p.tasted))o.tasted=p.tasted;
-  if(isObj(p.pr)&&Number.isInteger(p.pr.number)&&typeof p.pr.url==="string"&&p.pr.url.startsWith("https://github.com/"))o.pr={number:p.pr.number,url:p.pr.url};
+  if(isObj(p.pr)&&Number.isInteger(p.pr.number)&&typeof p.pr.url==="string"&&PR_URL_RE.test(p.pr.url))o.pr={number:p.pr.number,url:p.pr.url};
   if(o.state==="failed"&&typeof p.reason==="string")o.reason=p.reason.slice(0,200);
   if(p.newCan!==undefined){const f=cleanFacts(p.newCan);if(!f)return null;o.newCan=f}
   return Object.keys(s).length||o.notes?o:null;
@@ -686,12 +690,12 @@ function renderHead(){
   $("#grid").classList.toggle("community",mode==="community");
   $("#grid thead").innerHTML=`<tr>
     <th class="group sticky"></th><th class="group sticky2">The can</th><th class="group sticky3 g-res">Verdict</th>
-    <th class="group g-rec" colspan="${rest.length+2}">Off the can</th>
-    <th class="group g-sc" colspan="${CATS.length}">${mode==="spx"?"Scored 1 (sad) to 5 (fiesta)":"Average of every rater, 1 to 5"}</th><th class="group g-res">In their words</th></tr>
+    <th class="group g-rec" colspan="${esc(rest.length+2)}">Off the can</th>
+    <th class="group g-sc" colspan="${esc(CATS.length)}">${esc(mode==="spx"?"Scored 1 (sad) to 5 (fiesta)":"Average of every rater, 1 to 5")}</th><th class="group g-res">In their words</th></tr>
   <tr><th class="sticky" data-k="rank">#</th><th class="sticky2" data-k="brand">Brand</th><th class="sticky3" data-k="score">Weighted</th>
-    ${rest.map(f=>`<th data-k="${f[0]}">${f[1]}</th>`).join("")}<th data-k="tasted">Tasted</th><th data-k="ppo">$/oz</th>
-    ${CATS.map(c=>`<th data-k="${c[0]}" title="${c[2]}">${c[1]}</th>`).join("")}
-    <th data-k="notes">${mode==="spx"?"Notes":"Latest note"}</th></tr>`;
+    ${rest.map(f=>`<th data-k="${esc(f[0])}">${esc(f[1])}</th>`).join("")}<th data-k="tasted">Tasted</th><th data-k="ppo">$/oz</th>
+    ${CATS.map(c=>`<th data-k="${esc(c[0])}" title="${esc(c[2])}">${esc(c[1])}</th>`).join("")}
+    <th data-k="notes">${esc(mode==="spx"?"Notes":"Latest note")}</th></tr>`;
   $("#grid thead").querySelectorAll("th[data-k]").forEach(th=>{th.classList.toggle("sorted",th.dataset.k===sort.key);th.classList.toggle("asc",th.dataset.k===sort.key&&sort.asc)});
 }
 const scoreCell=x=>h("div",{class:"score"+(x.score===null?" none":"")},h("span",{class:"bar"},h("i",{style:`width:${barPct(x.score)}%`})),scoreText(x));
@@ -724,7 +728,7 @@ const CARDCOL=["#E23A7A","#118C8A","#1E4FA3"];
 const canArt=col=>`<svg class="art" viewBox="0 0 120 100" aria-hidden="true">
   <g stroke="#2B1A12" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
     <path d="M24 10c8-6 14-8 20-6M36 6c4-5 8-6 12-4" fill="none" stroke-width="2"/>
-    <path d="M36 26v56c0 5 11 8 24 8s24-3 24-8V26" fill="${col}"/>
+    <path d="M36 26v56c0 5 11 8 24 8s24-3 24-8V26" fill="${esc(col)}"/>
     <path d="M36 40h48v26H36z" fill="#FFF8EA"/>
     <path d="M60 44c-9 0-12 7-12 11s4 8 10 8c9 0 12-6 12-10s-2-9-10-9z" fill="#C4472F"/>
     <path d="M56 48c2-1 5 0 6 2" fill="none" stroke="#FFF8EA" stroke-width="2"/>
@@ -760,7 +764,8 @@ function renderWeights(){
   $("#wLabel").textContent=me.isOwner?"Official weights":"Your weights (just for you)";
   $("#wNote").textContent=me.isOwner?"These are the official weights. Once you stop moving them, they're saved as one PR.":"Moving these re-ranks the cans in this browser only.";
   $("#btnWReset").textContent=me.isOwner?"Back to the saved weights":"Back to Steven's weights";
-  $("#weights").innerHTML=CATS.map(c=>`<div class="w"><label for="w-${c[0]}">${c[1]}</label><small>${c[2]}</small><output for="w-${c[0]}">${W[c[0]]}</output><input id="w-${c[0]}" type="range" min="0" max="5" step="1" value="${W[c[0]]}" data-w="${c[0]}"></div>`).join("");
+  $("#weights").replaceChildren(...CATS.map(([k,label,desc])=>h("div",{class:"w"},h("label",{for:"w-"+k},label),h("small",{},desc),h("output",{for:"w-"+k},W[k]),
+    h("input",{id:"w-"+k,type:"range",min:"0",max:"5",step:"1",value:W[k],"data-w":k}))));
   $("#wTotal").textContent=Object.values(W).reduce((a,b)=>a+b,0);
 }
 
@@ -789,14 +794,17 @@ function render(){
 let refrying=0,writing=0;
 function refryOn(label){const r=$("#refry");r.querySelector(".refry-txt").textContent=label||"Refrying";refrying++;r.classList.add("on")}
 function refryOff(){if(--refrying<=0){refrying=0;$("#refry").classList.remove("on")}}
+/* A write that hangs is given up after 30 s, so the sheet can close again. ?timeout=1 shortens it, for the e2e checks only. */
+const WRITE_TIMEOUT=new URLSearchParams(location.search).get("timeout")==="1"?1500:30000;
 async function send(method,path,body){
   writing++;refryOn();
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),WRITE_TIMEOUT);
   try{
-    const res=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const res=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:ctl.signal});
     let json=null;try{json=await res.json()}catch{}
     return {ok:res.ok,status:res.status,json};
   }catch{return {ok:false,status:0,json:null}}
-  finally{writing--;refryOff()}
+  finally{clearTimeout(timer);writing--;refryOff()}
 }
 /* The server's first validation message, as text, or the house apology. */
 const errText=j=>Array.isArray(j?.details)&&typeof j.details[0]==="string"&&j.details[0]?j.details[0].slice(0,200):"Didn't save. Try again.";

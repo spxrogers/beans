@@ -44,7 +44,7 @@ function loadVercelHeaders() {
 // `requests` (with the response sent). Writes answer like api/index.mjs: 201
 // with a fake PR, and for ratings the server-stamped `entry`. Put
 // {status, body, delay?} in `responses["METHOD /path"]` to answer a route
-// differently (delay in ms), and set `pendingStatus` for GET
+// differently (delay in ms), or {hang: true} to never answer it, and set `pendingStatus` for GET
 // /api/ratings/pending; `pendingAsks` counts those GETs.
 export function createApiStub({ owner = "spxrogers" } = {}) {
   let prNumber = 100;
@@ -100,6 +100,7 @@ export function createApiStub({ owner = "spxrogers" } = {}) {
         }
         const canned = stub.responses[key];
         if (canned) {
+          if (canned.hang) return;
           if (canned.delay) await new Promise((ok) => setTimeout(ok, canned.delay));
           record.response = canned.body;
           return send(canned.status, canned.body);

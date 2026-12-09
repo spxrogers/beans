@@ -1,5 +1,6 @@
 // Page checks: builds tests/fixtures/e2e-data, serves it with the stub API,
-// and drives the page in Chromium at desktop and mobile sizes.
+// and drives the page in Chromium at desktop and mobile sizes. The server
+// sends vercel.json's headers, so every check runs under the real CSP.
 // Usage: node tests/e2e/run.mjs [--screenshots <dir>]
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -26,29 +27,44 @@ function expect(cond, msg) {
 }
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
-// Every page records console errors and uncaught exceptions. Contexts are
-// closed by the runner's finally, so a failing check never leaks one.
+// Every page records console errors, uncaught exceptions and CSP violations
+// (window.__csp, filled by an init script, which CSP does not apply to).
+// Contexts are closed by the runner's finally, so a failing check never leaks one.
 const opened = [];
 // `init` runs in the page before its own script, e.g. to seed localStorage.
 async function openPage(browser, opts, path, { ready = true, init = null } = {}) {
   const context = await browser.newContext({ ...opts, acceptDownloads: true });
   opened.push(context);
+  await context.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.effectiveDirective} blocked ${e.blockedURI || "inline"}`));
+  });
   if (init) await context.addInitScript(init.fn, init.arg);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.errors = [];
-  page.on("console", (m) => { if (m.type() === "error") page.errors.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    // An offline sandbox can't reach Google Fonts. That is a network failure, not a CSP block (a
+    // blocked font logs "Refused to load" and fires securitypolicyviolation), so it doesn't count.
+    if (/^Failed to load resource: net::/.test(m.text()) && /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(m.location().url)) return;
+    page.errors.push(`console: ${m.text()}`);
+  });
   page.on("pageerror", (e) => page.errors.push(`pageerror: ${e.message}`));
   await page.goto(base + path);
   if (ready) await page.waitForSelector("#tab-ratings[data-state=ready]");
   return page;
 }
 
-// Zero console errors and no horizontal scroll, checked on every page state.
-// `allow` skips console errors a state expects (a deliberate 400 logs one).
+// Zero console errors, zero CSP violations and no horizontal scroll, checked
+// on every page state. `allow` skips console errors a state expects (a
+// deliberate 400 logs one); CSP violations are never allowed.
 async function clean(page, state, allow = null) {
   const errors = allow ? page.errors.filter((e) => !allow.test(e)) : page.errors;
   expect(errors.length === 0, `${state}: console errors: ${errors.join(" | ")}`);
+  const csp = await page.evaluate(() => window.__csp);
+  expect(Array.isArray(csp), `${state}: the CSP recorder did not run`);
+  expect(csp.length === 0, `${state}: CSP violations: ${csp.join(" | ")}`);
   const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   expect(sw === iw, `${state}: scrollWidth ${sw} !== innerWidth ${iw}`);
 }
@@ -580,6 +596,123 @@ const CHECKS = [
     await clean(page, "hostile pending entries");
   }],
 
+  ["hostile note renders as text in card, table, sheet and podium", async (kind) => {
+    // tests/fixtures/e2e-hostile: beanfriend added this can, and both raters gave it 5s with hostile notes.
+    const id = "hostile-can";
+    const BRAND = `"><img src=x onerror="window.__pwned=1">`;
+    const PRODUCT = `<b>bold</b>' onmouseover='window.__pwned=2`;
+    const STORE = `=HYPERLINK("https://example.com","x")`;
+    const NOTE = "<script>window.__pwned=1</script>";
+    const SPX_NOTE = `=HYPERLINK("https://example.com")'><img src=x onerror="window.__pwned=3">`;
+    // Only the page's own script, no element or handler made from the data, and nothing ran.
+    const untouched = async (page, state) => {
+      const r = await page.evaluate(() => ({
+        pwned: window.__pwned,
+        imgs: document.querySelectorAll("img").length,
+        scripts: document.scripts.length,
+        bold: [...document.querySelectorAll("b")].some((b) => b.textContent === "bold"),
+        handlers: [...document.querySelectorAll("*")].flatMap((el) => [...el.attributes].filter((a) => a.name.startsWith("on")).map((a) => a.name)),
+      }));
+      expect(r.pwned === undefined, `${state}: hostile script ran`);
+      expect(r.imgs === 0, `${state}: an <img> from the data was rendered`);
+      expect(r.scripts === 1, `${state}: ${r.scripts} <script> elements`);
+      expect(!r.bold, `${state}: a <b> from the data was rendered`);
+      expect(r.handlers.length === 0, `${state}: on* attributes in the DOM: ${r.handlers}`);
+    };
+    const shows = async (page, sel, want, what) => {
+      expect(await page.isVisible(sel), `${what} is not visible`);
+      const got = await page.$eval(sel, (e) => e.textContent);
+      expect(got === want, `${what} shows ${JSON.stringify(got)}`);
+    };
+    const row = `#grid tbody tr[data-id="${id}"]`, card = `#cards .card[data-open="${id}"]`;
+    api().me = "beanfriend";
+    await withBeans(hostileBeans, async () => {
+      const page = await openPage(browser, VIEWPORTS[kind], "/");
+      expect(norm(await page.textContent(".foot")).includes("Signed in as @beanfriend · Sign out"), "login not shown as text");
+      // spx: Steven's 5s make it El Campeón, and his note fills the Notes column.
+      await shows(page, "#podium .step:nth-child(1) .nm", BRAND, "podium brand");
+      await shows(page, "#podium .step:nth-child(1) .pd", PRODUCT, "podium product");
+      if (kind === "desktop") {
+        await shows(page, `${row} td[data-k="brand"] .txt`, BRAND, "table brand");
+        await shows(page, `${row} td[data-k="product"] .txt`, PRODUCT, "table product");
+        await shows(page, `${row} td[data-k="store"] .txt`, STORE, "table store");
+        await shows(page, `${row} td[data-k="notes"] .txt`, SPX_NOTE, "spx table note");
+        expect(await page.getAttribute(`${row} td[data-k="notes"] .txt`, "title") === SPX_NOTE, "note tooltip");
+      } else {
+        await shows(page, `${card} .t b`, BRAND, "card brand");
+        await shows(page, `${card} .t span`, PRODUCT, "card product");
+      }
+      await untouched(page, "spx");
+      await clean(page, "hostile data, spx");
+
+      const csv = parseCsv(await exportCsv(page, kind)), head = csv[0], line = csv.find((r) => r[head.indexOf("id")] === id);
+      expect(line[head.indexOf("brand")] === BRAND, `CSV brand ${line[head.indexOf("brand")]}`);
+      expect(line[head.indexOf("store")] === "'" + STORE, `CSV store ${line[head.indexOf("store")]}`);
+      expect(line[head.indexOf("notes")] === "'" + SPX_NOTE, `CSV notes ${line[head.indexOf("notes")]}`);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        kind === "desktop" ? page.click("#btnJson") : page.click("#fabMore").then(() => page.click('#menu [data-act="json"]')),
+      ]);
+      const json = JSON.parse(readFileSync(await download.path(), "utf8")).rows.find((r) => r.id === id);
+      expect(json.brand === BRAND && json.product === PRODUCT && json.store === STORE && json.notes === SPX_NOTE, `JSON row ${JSON.stringify(json)}`);
+      await clean(page, "hostile data exported");
+
+      // community: beanfriend's note is the latest, so it fills the Latest note column.
+      await setMode(page, "community");
+      await shows(page, "#podium .step:nth-child(1) .nm", BRAND, "community podium brand");
+      if (kind === "desktop") await shows(page, `${row} td[data-k="notes"] .txt`, `@beanfriend: ${NOTE}`, "Latest note");
+      else await shows(page, `${card} .t b`, BRAND, "community card brand");
+
+      await openCan(page, kind, id);
+      await shows(page, "#shTitle b", BRAND, "sheet title");
+      await shows(page, "#shTitle span", PRODUCT, "sheet product");
+      const raters = await page.$$eval("#sheet .rater", (els) => els.map((e) => [e.querySelector(".who").textContent, e.querySelector(".rn").textContent]));
+      expect(JSON.stringify(raters) === JSON.stringify([["@beanfriend", NOTE], ["@spxrogers", SPX_NOTE]]), `sheet raters ${JSON.stringify(raters)}`);
+      expect(await page.inputValue("#fNotes") === NOTE, "beanfriend's note not prefilled as text");
+      const facts = await page.$$eval("#sheet .facts div", (els) => Object.fromEntries(els.map((e) => [e.querySelector("dt").textContent, e.querySelector("dd").textContent])));
+      expect(facts.Store === STORE && facts["Added by"] === "@beanfriend", `sheet facts ${JSON.stringify(facts)}`);
+      await untouched(page, "community sheet");
+      await clean(page, "hostile data, community sheet");
+    });
+
+    // The build only lets [a-z0-9-] ids through; the page must still keep a hostile one inert.
+    const evilId = `x"><img src=x onerror="window.__pwned=5">`;
+    const beans = JSON.parse(hostileBeans);
+    beans.cans.push({ ...beans.cans.find((c) => c.id === id), id: evilId, brand: "Evil Id" });
+    beans.ratings.push({ by: "spxrogers", can: evilId, ts: "2026-12-09T13:00:00Z", s: { flavor: 1 } });
+    await withBeans(JSON.stringify(beans), async () => {
+      const page = await openPage(browser, VIEWPORTS[kind], "/");
+      const attrs = await page.evaluate(() => [...document.querySelectorAll("[data-id],[data-open]")].map((e) => e.dataset.id ?? e.dataset.open));
+      expect(attrs.filter((a) => a === evilId).length === 2, `hostile id not kept as a literal data-id and data-open: ${JSON.stringify(attrs)}`);
+      await page.locator(kind === "desktop" ? "#grid tbody tr" : "#cards .card", { hasText: "Evil Id" }).click();
+      await page.waitForSelector("#sheet.on");
+      expect(norm(await page.textContent("#shTitle")).startsWith("Evil Id"), "hostile id did not open its sheet");
+      await untouched(page, "hostile can id");
+      await clean(page, "hostile can id");
+    });
+  }],
+
+  ["a write that never answers times out, says so and lets the sheet close", async (kind) => {
+    api().me = "beanfriend";
+    api().responses["POST /api/ratings"] = { hang: true };
+    const page = await openPage(browser, VIEWPORTS[kind], "/?view=community&timeout=1");
+    await openCan(page, kind, "ortega");
+    await pip(page, "flavor", 2);
+    await page.click("#shDone");
+    await page.waitForSelector("#refry.on");
+    await page.keyboard.press("Escape");
+    expect(await page.isVisible("#sheet"), "Escape closed the sheet while the write was in flight");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Try again"));
+    expect(await toastText(page) === "Didn't save. Try again.", `toast says ${await toastText(page)}`);
+    expect(posts("/api/ratings").length === 1, `${posts("/api/ratings").length} POSTs`);
+    expect(!(await page.isVisible("#refry")), "Refrying overlay stuck on");
+    expect(await pipValue(page, "flavor") === "2", "the draft was lost");
+    expect(await page.locator(".pend").count() === 0, "a timed-out rating shows as pending");
+    await clean(page, "write timed out");
+    await page.keyboard.press("Escape");
+    expect(!(await page.isVisible("#sheet")), "the sheet still can't close after the timeout");
+  }],
+
   ["malformed beans.json: bad rows skipped, a broken file shows the friendly state", async (kind) => {
     const beans = JSON.parse(readFileSync(beansPath(), "utf8"));
     beans.cans.push(null, { id: 5 }, "can");
@@ -658,12 +791,21 @@ async function screenshots(dir) {
   }
 }
 
-let browser, server, outDir, base;
+let browser, server, outDir, base, hostileBeans;
 let failed = false;
 try {
   outDir = mkdtempSync(join(tmpdir(), "beans-e2e-"));
   const build = spawnSync(process.execPath, [join(root, "scripts/build.mjs"), "--data", join(root, "tests/fixtures/e2e-data"), "--out", outDir], { encoding: "utf8" });
   if (build.status !== 0) throw new Error(`build failed:\n${build.stderr}`);
+  // The hostile fixture goes through the same build (and its validator), then is served via withBeans.
+  const hostileDir = mkdtempSync(join(tmpdir(), "beans-e2e-hostile-"));
+  try {
+    const hb = spawnSync(process.execPath, [join(root, "scripts/build.mjs"), "--data", join(root, "tests/fixtures/e2e-hostile"), "--out", hostileDir], { encoding: "utf8" });
+    if (hb.status !== 0) throw new Error(`hostile build failed:\n${hb.stderr}`);
+    hostileBeans = readFileSync(join(hostileDir, "data", "beans.json"), "utf8");
+  } finally {
+    rmSync(hostileDir, { recursive: true, force: true });
+  }
   server = await startServer({ publicDir: outDir });
   base = server.url;
   browser = await chromium.launch();
