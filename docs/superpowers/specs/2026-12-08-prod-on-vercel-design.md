@@ -1,6 +1,6 @@
 # Refried Index in production on Vercel, with community ratings
 
-Date: 2026-12-08, revised 2026-12-09. Status: draft for owner approval.
+Date: 2026-12-08, revised 2026-12-09. Status: approved by the owner 2026-12-09.
 
 ## Intent
 
