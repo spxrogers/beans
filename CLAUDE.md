@@ -24,6 +24,7 @@ A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1
 - Desktop (above 800px) shows a **read-only** table: clicking a row opens the sheet as a dialog. Mobile (800px and below) shows a card list, a full-screen scoring sheet, and a fixed "Add a can" button.
 - Community notes show to every visitor, so data must never reach the DOM as markup. Data goes in through `h()` (text nodes and `setAttribute`). `esc()` is only for values interpolated into the few remaining constant HTML template strings. Ids are data too and go through `h()`. Never put data into `innerHTML`.
 - Respect `prefers-reduced-motion`.
+- **Link previews.** The `<head>` carries Open Graph and Twitter tags with absolute `https://beans.spxrogers.com` URLs, a favicon and an apple-touch-icon. `assets/og-image.png` (1200×630), `assets/apple-touch-icon.png` and `assets/favicon.svg` are committed, rendered by `npm run og` (`scripts/render-og.mjs`, Playwright, dev only) from the bean in `assets/bean-spinner.svg` and the bunting in `index.html`. Re-run it if either changes. The card names no can, so it never goes stale.
 - **Secrets never go in git or the page.** They live only in Vercel env vars. The user's GitHub token is thrown away right after `GET /user`; the session cookie holds only `{login, exp}`, HMAC-signed.
 
 ## How it works
@@ -69,6 +70,7 @@ Five cans, rated by `spxrogers`. spx leaderboard at launch: H-E-B Charro 4.67, R
 ```sh
 node --test                                  # unit tests: validator, aggregation, auth, API, workflow script, build
 npm run test:e2e                             # drives the page in Chromium (node tests/e2e/run.mjs)
+npm run og                                   # re-renders the link-preview images in assets/ (needs npm ci + Google Fonts)
 node scripts/build.mjs && python3 -m http.server -d public 8000   # preview the read side
 ```
 

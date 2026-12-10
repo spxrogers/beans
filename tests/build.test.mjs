@@ -142,3 +142,28 @@ test("text that only looks like a handler does not fail the build", () => {
   const r = buildPage(inBody(`<p title="onclick=x()">onclick= is plain text here, and so are button= and content=</p>`));
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("link previews: OG and Twitter tags point at a 1200×630 PNG and the icons ship", () => {
+  const out = mkdtempSync(join(tmpdir(), "beans-"));
+  const r = run(LAUNCH, out);
+  assert.equal(r.status, 0, r.stderr);
+  const html = readFileSync(join(out, "index.html"), "utf8");
+  const meta = (attr, key) => new RegExp(`<meta ${attr}="${key}" content="([^"]*)">`).exec(html)?.[1];
+  const pngSize = (file) => {
+    const b = readFileSync(file);
+    assert.equal(b.toString("latin1", 1, 4), "PNG", `${file} is a PNG`);
+    return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  };
+  const ORIGIN = "https://beans.spxrogers.com";
+  for (const key of ["og:title", "og:description", "og:image:alt", "og:url", "og:image"]) assert.ok(meta("property", key), `has ${key}`);
+  assert.equal(meta("name", "twitter:card"), "summary_large_image");
+  const image = meta("property", "og:image");
+  assert.equal(meta("name", "twitter:image"), image);
+  assert.ok(image.startsWith(ORIGIN + "/"), "og:image is absolute (crawlers don't resolve relative URLs)");
+  const [w, h] = pngSize(join(out, image.slice(ORIGIN.length)));
+  assert.deepEqual([w, h], [1200, 630]);
+  assert.deepEqual([Number(meta("property", "og:image:width")), Number(meta("property", "og:image:height"))], [w, h]);
+  const href = (rel) => new RegExp(`<link rel="${rel}" href="([^"]*)"`).exec(html)?.[1];
+  assert.deepEqual(pngSize(join(out, href("apple-touch-icon"))), [180, 180]);
+  assert.ok(existsSync(join(out, href("icon"))), "favicon ships");
+});
