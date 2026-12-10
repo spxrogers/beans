@@ -3,6 +3,9 @@
   "buildCommand": "node scripts/build.mjs",
   "installCommand": "",
   "outputDirectory": "public",
+  "functions": {
+    "api/index.mjs": { "installCommand": "" }
+  },
   "git": {
     "deploymentEnabled": {
       "rating/**": false
