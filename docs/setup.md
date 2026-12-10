@@ -17,14 +17,19 @@ How it fits together:
 secret go only into Vercel's environment settings, pasted by you. Never put
 them in chat, a commit, a PR or an issue. `.env*` is gitignored.
 
-Already done on the repo (2026-12-09), so nothing to do here: the repo is
-public, "Allow auto-merge" is on, and a ruleset named `main` requires a PR plus
-the `validate` status, with Repository admin as a bypass actor for pull
-requests only.
+Already done on the repo, so nothing to do here: the repo is public, "Allow
+auto-merge" is on, and a ruleset named `main` requires a PR plus the
+`validate` status, with Repository admin as a bypass actor for pull requests
+only (2026-12-09). An Actions policy lets the `validate` workflow run on
+`pull_request_target` (2026-12-10; see step 6). If you set up a copy of this
+repo, you have to do all of these yourself.
 
 ## 1. Create the GitHub App
 
 GitHub: Settings, Developer settings, GitHub Apps, New GitHub App.
+
+GitHub's form labels the callback URL **"Redirect URI"**, under "Identifying
+and authorizing users". Use "Add redirect URI" for the second one.
 
 | Field | Value |
 |---|---|
@@ -65,7 +70,9 @@ After you click Create GitHub App:
 2. Click **Generate a new client secret**. Copy it straight into a safe place
    for step 3. It is shown once.
 3. Click **Generate a private key**. GitHub downloads a `.pem` file. You will
-   paste its whole contents into Vercel in step 3, then delete the file.
+   paste its whole contents into Vercel in step 3, including the
+   `-----BEGIN RSA PRIVATE KEY-----` and `-----END RSA PRIVATE KEY-----`
+   lines, then delete the file.
 4. Find the **app slug**. On the App's settings page, the "Public link" reads
    `https://github.com/apps/<slug>`. If the name `Refried Index` was free, the
    slug is `refried-index`. Your bot's login is then **`refried-index[bot]`**.
@@ -208,8 +215,13 @@ Sign in with GitHub (the "Sign in with GitHub" link in the footer). Then:
 
 1. **Add a can**, a new one, and rate it with a half point (tap a pip once for a
    whole point, tap it again for a half).
-2. **Re-rate** one existing can.
-3. **Retract** one rating, then rate that can again.
+2. **Re-rate** one existing can. The page sends nothing if the scores, notes
+   and tasted date end up as they were, so change at least one thing.
+3. **Retract** one rating, then rate that can again. Wait for the retraction
+   to merge first: until then the can still shows your old rating, and the
+   same scores count as unchanged. Once it has merged, the can drops off the
+   board if nobody else rated it; find it with "Add a can", "Already on the
+   list?".
 
 Each of these must produce a bot PR on `spxrogers/beans`, titled like
 `@spxrogers rates ...`, from a branch named `rating/spxrogers/<timestamp>`.
@@ -229,6 +241,14 @@ On the **first** bot PR, also confirm:
 - If `validate` is red on a PR the site opened, check `BOT_LOGIN` first: it must
   be exactly `<app-slug>[bot]` in both the repo variable (step 2) and Vercel
   (step 3). Read the status description on the PR for the reason.
+- If the PR has no `validate` status at all and the `validate` run shows
+  **Startup failure** with no jobs, GitHub blocked `pull_request_target`.
+  Check the Actions policy (step 6).
+- Never close and reopen a bot PR to re-run `validate`. Closing turns off the
+  auto-merge the server set, and GitHub won't turn it back on for a PR that is
+  already green. To re-run, rate again on the site (it adds a commit to the
+  same PR), or merge a green PR by hand (squash). To throw a test PR away,
+  close it and delete its branch.
 
 ### Sign in from a second GitHub account (required)
 
@@ -257,7 +277,11 @@ then check the callback URL and `SITE_ORIGIN`.
    bot PR opens and `validate` goes green, but the PR does **not** merge.
 3. Turn **Allow auto-merge** back on. Rate one more can: that adds to the same
    open PR, turns auto-merge on, and the PR merges with both ratings. (Or merge
-   the waiting PR by hand, squash, once `validate` is green.)
+   the waiting PR by hand, squash, once `validate` is green.) Before the
+   auto-merge retry in `lib/submit.mjs`, this step could leave the PR green but
+   unmerged, because right after the push GitHub still saw the PR as "clean"
+   and refused auto-merge. If the PR is still open a minute after `validate`
+   goes green, merge it by hand.
 
 ### Fork-style PR from a second account (optional)
 
@@ -283,13 +307,31 @@ These are already set. Verify them (Settings, Rules, Rulesets, `main`).
 - Settings, General: **Allow auto-merge** on.
 - Recommended: **Automatically delete head branches** on. The code works either
   way, but it keeps old `rating/...` branches from piling up.
+- Settings, Actions, **Policies**: a policy that allows the
+  `pull_request_target` event for `.github/workflows/validate.yml`, with
+  enforcement on. GitHub blocks `pull_request_target` on public repos unless
+  a policy allows it. Without one, every `validate` run ends in "Startup
+  failure" with no jobs, no status is posted, and no PR can merge. In the
+  form: target the workflow path `.github/workflows/validate.yml`, add the
+  protection **Restrict events**, and allow only `pull_request_target`. The
+  workflow has no other triggers. The same through the API:
+
+  ```sh
+  gh api -X POST repos/spxrogers/beans/actions/policies \
+    -H 'X-GitHub-Api-Version: 2026-03-10' --input - <<'EOF'
+  {"name":"Allow pull_request_target for validate","enforcement":"active",
+   "conditions":{"workflow_path":{"include":[".github/workflows/validate.yml"],"exclude":[]}},
+   "rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target"]}}]}
+  EOF
+  ```
 
 ### Ruleset note: "require extra approval for unattributed changes"
 
 The ruleset has this option on. We don't know for sure what it does to bot
 PRs. If the first bot PR sits waiting for an approval it can't get, turn this
-option off, then push an empty re-run or close and reopen the PR. Leave it on
-if the bot PRs merge normally.
+option off, then rate again on the site to re-run `validate` (don't close and
+reopen the PR; see step 5). Leave it on if the bot PRs merge normally. On the
+launch rehearsal (2026-12-10) bot PRs merged normally with it on.
 
 ## 7. Safety valves
 
@@ -350,3 +392,4 @@ if the bot PRs merge normally.
 | Output folder | `public/` (generated, gitignored) |
 | API routes | `/api/me`, `/api/auth/login`, `/api/auth/callback`, `/api/auth/logout`, `/api/ratings`, `/api/ratings/retract`, `/api/ratings/pending`, `/api/cans/:id`, `/api/weights`, `/api/moderate` |
 | Required status check | `validate` (workflow file `.github/workflows/validate.yml`) |
+| Actions policy | Settings, Actions, Policies: allows `pull_request_target` for `validate.yml` |
