@@ -11,16 +11,18 @@ import { signSession } from "../lib/session.mjs";
 import { runCheck, attributeLogin } from "../.github/scripts/validate-pr.mjs";
 
 const ROOT = path.resolve(new URL(".", import.meta.url).pathname, "..");
-function readTree(dir) {
+// Files under `dir`, keyed as `as/...` (the repo path the fake GitHub serves them at).
+function readTree(dir, as = dir) {
   const out = {};
   for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) Object.assign(out, readTree(rel));
-    else out[rel] = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    if (e.isDirectory()) Object.assign(out, readTree(`${dir}/${e.name}`, `${as}/${e.name}`));
+    else out[`${as}/${e.name}`] = fs.readFileSync(path.join(ROOT, dir, e.name), "utf8");
   }
   return out;
 }
-const SEED = readTree("data");
+// The repo as it was at launch, served as data/. Not the live data/: real ratings land
+// there with real timestamps, after this file's fixed clock (T0).
+const SEED = readTree("tests/fixtures/launch-data", "data");
 const SPX = "data/ratings/spxrogers.jsonl";
 const BF = "data/ratings/beanfriend.jsonl";
 const BOT = "refried-index[bot]";

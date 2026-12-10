@@ -8,9 +8,13 @@ import { join } from "node:path";
 
 const run = (data, out) => spawnSync(process.execPath, ["scripts/build.mjs", "--data", data, "--out", out], { encoding: "utf8" });
 
-test("builds the real data", () => {
+// A frozen copy of data/ as it was at launch (5 cans, Steven's 5 ratings). Tests that
+// need exact numbers use it: the live data/ grows every time someone rates.
+const LAUNCH = "tests/fixtures/launch-data";
+
+test("builds the launch data", () => {
   const out = mkdtempSync(join(tmpdir(), "beans-"));
-  const r = run("data", out);
+  const r = run(LAUNCH, out);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(join(out, "index.html")));
   assert.ok(existsSync(join(out, "assets", "bean-spinner.svg")));
@@ -24,6 +28,21 @@ test("builds the real data", () => {
   const lines = readFileSync(join(out, "data", "submissions.jsonl"), "utf8").trimEnd().split("\n");
   assert.equal(lines.length, 5);
   assert.ok(lines.every((l) => JSON.parse(l).by === "spxrogers"));
+});
+
+test("builds the live data/ (whatever it holds today)", () => {
+  const out = mkdtempSync(join(tmpdir(), "beans-"));
+  const r = run("data", out);
+  assert.equal(r.status, 0, r.stderr);
+  const b = JSON.parse(readFileSync(join(out, "data", "beans.json"), "utf8"));
+  assert.equal(b.version, 1);
+  assert.equal(b.owner, "spxrogers");
+  assert.ok(b.cans.length >= 1, "at least one can");
+  assert.deepEqual(b.weights, JSON.parse(readFileSync("data/weights.json", "utf8")));
+  const canIds = new Set(b.cans.map((c) => c.id));
+  assert.ok(b.ratings.every((x) => typeof x.by === "string" && canIds.has(x.can)), "every rating names a person and a can");
+  const lines = readFileSync(join(out, "data", "submissions.jsonl"), "utf8").trimEnd().split("\n");
+  assert.ok(lines.length >= b.ratings.length, "every counted rating is a submission");
 });
 
 test("invalid data fails the build", () => {
@@ -53,7 +72,7 @@ test("refuses an --out that is the repo root, the data dir or an ancestor", () =
 
 test("owner login from the environment is lowercased", () => {
   const out = mkdtempSync(join(tmpdir(), "beans-"));
-  const r = spawnSync(process.execPath, ["scripts/build.mjs", "--data", "data", "--out", out], { encoding: "utf8", env: { ...process.env, OWNER_LOGIN: "SpxRogers" } });
+  const r = spawnSync(process.execPath, ["scripts/build.mjs", "--data", LAUNCH, "--out", out], { encoding: "utf8", env: { ...process.env, OWNER_LOGIN: "SpxRogers" } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(readFileSync(join(out, "data", "beans.json"), "utf8")).owner, "spxrogers");
 });
@@ -68,7 +87,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="script-src
 
 test("public/index.html contains a script-src sha256 meta matching the inline script", () => {
   const out = mkdtempSync(join(tmpdir(), "beans-"));
-  const r = run("data", out);
+  const r = run(LAUNCH, out);
   assert.equal(r.status, 0, r.stderr);
   const src = readFileSync("index.html", "utf8");
   const html = readFileSync(join(out, "index.html"), "utf8");
