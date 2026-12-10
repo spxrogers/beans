@@ -10,7 +10,7 @@ A canned refried bean leaderboard. Steven (GitHub `spxrogers`) scores each can 1
 
 - **Vercel hosts everything**, from the project linked to `spxrogers/beans`, with `main` as the production branch. GitHub Pages is not used. `vercel.json` sets the build command (`node scripts/build.mjs`), the output folder (`public/`, generated and gitignored), the security headers, the `/api/:path*` rewrite to the one function, and no deploys for `rating/**` branches.
 - **The page is one hand-written `index.html`, no framework, no bundler.** The build copies it into `public/` and injects one thing: the CSP `<meta>` with the hash of the inline script. Keep it to exactly one inline `<script>` and no `on*=` handlers or `javascript:` URLs, or the build fails.
-- **No npm dependencies anywhere.** The API, the scripts and the workflow use only Node built-ins, `fetch` and Web Crypto. There is no `package.json`.
+- **No runtime npm dependencies.** The page, the API, the build script and the workflow use only Node built-ins, `fetch` and Web Crypto, so nothing is installed to build, deploy or validate (`vercel.json` sets an empty `installCommand`, and the workflow never runs `npm`). The one exception is the dev dependency `playwright` in `package.json`, pinned with `package-lock.json`, for the e2e page tests. Add runtime dependencies only with Steven's OK.
 - **The only cross-origin request the page makes is Google Fonts.**
 - **Data lives in git, in `data/`:**
   - `data/cans/<can-id>.json`: one file of facts per can.
@@ -68,11 +68,13 @@ Five cans, rated by `spxrogers`. spx leaderboard at launch: H-E-B Charro 4.67, R
 
 ```sh
 node --test                                  # unit tests: validator, aggregation, auth, API, workflow script, build
-node tests/e2e/run.mjs                       # drives the page in Chromium (needs Playwright installed)
+npm run test:e2e                             # drives the page in Chromium (node tests/e2e/run.mjs)
 node scripts/build.mjs && python3 -m http.server -d public 8000   # preview the read side
 ```
 
 On Node 22, use `node --test` with no directory argument; `node --test tests/` fails.
+
+Setup for the e2e tests: run `npm ci` first in each checkout (every worktree and cloud session starts without `node_modules`). Browser: on your own machine run `npx playwright install chromium-headless-shell` once. In a Claude Code cloud session, `CHROME_PATH` points at the preinstalled Chrome and the e2e runner uses it, because cloud sessions can't download Playwright's browser on the default network settings.
 
 ## Known issues and suggested next steps
 

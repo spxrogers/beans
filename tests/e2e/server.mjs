@@ -154,6 +154,9 @@ export async function startServer({ publicDir, api = createApiStub() }) {
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
+    // Full Chrome (not Playwright's headless shell) asks for /favicon.ico on its own. The
+    // site has none, and that 404 would show up as a console error in the first check.
+    if (url.pathname === "/favicon.ico") { res.writeHead(204); return res.end(); }
     const done = url.pathname.startsWith("/api/") ? api.handle(req, res, url) : serveStatic(req, res, url);
     Promise.resolve(done).catch(() => {
       if (!res.headersSent) res.writeHead(500);
