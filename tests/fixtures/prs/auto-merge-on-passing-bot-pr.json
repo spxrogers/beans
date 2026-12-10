@@ -1,0 +1,61 @@
+{
+  "name": "passing bot PR keeps the auto-merge the server turned on",
+  "repo": "spxrogers/beans",
+  "pr": {
+    "number": 7,
+    "node_id": "PR_kw7",
+    "user": {
+      "login": "refried-index[bot]"
+    },
+    "head": {
+      "ref": "rating/spxrogers/2026-12-09T115900Z",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": {
+        "full_name": "spxrogers/beans"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "repo": {
+        "full_name": "spxrogers/beans",
+        "default_branch": "main"
+      }
+    },
+    "auto_merge": {
+      "merge_method": "squash",
+      "enabled_by": {
+        "login": "spxrogers"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "data/ratings/spxrogers.jsonl",
+      "status": "modified",
+      "before": "{\"ts\":\"2026-12-08T18:00:00Z\",\"can\":\"heb-charro\",\"s\":{\"flavor\":4,\"seasoning\":5}}\n",
+      "after": "{\"ts\":\"2026-12-08T18:00:00Z\",\"can\":\"heb-charro\",\"s\":{\"flavor\":4,\"seasoning\":5}}\n{\"ts\":\"2026-12-09T11:59:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":4,\"texture\":3},\"notes\":\"better the second time\"}\n",
+      "mode": "100644"
+    }
+  ],
+  "mainState": {
+    "canIds": [
+      "ortega",
+      "heb-charro"
+    ],
+    "blocked": [],
+    "ratingFiles": {
+      "spxrogers": "{\"ts\":\"2026-12-08T18:00:00Z\",\"can\":\"heb-charro\",\"s\":{\"flavor\":4,\"seasoning\":5}}\n",
+      "beanfriend": "{\"ts\":\"2026-12-01T10:00:00Z\",\"can\":\"ortega\",\"s\":{\"flavor\":3}}\n"
+    }
+  },
+  "now": "2026-12-09T12:00:00Z",
+  "botLogin": "refried-index[bot]",
+  "owner": "spxrogers",
+  "accountCreatedAt": null,
+  "expect": {
+    "state": "success",
+    "description": "data ok, merging",
+    "enableAutoMerge": false,
+    "disableAutoMerge": false
+  }
+}
