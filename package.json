@@ -1,0 +1,12 @@
+{
+  "name": "refried-index",
+  "private": true,
+  "description": "Refried Index: a canned refried bean leaderboard. The site, API and scripts use only Node built-ins; Playwright is here for the e2e page tests.",
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "node tests/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

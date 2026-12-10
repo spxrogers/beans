@@ -1,6 +1,7 @@
 {
   "framework": null,
   "buildCommand": "node scripts/build.mjs",
+  "installCommand": "",
   "outputDirectory": "public",
   "git": {
     "deploymentEnabled": {

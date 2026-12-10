@@ -95,7 +95,9 @@ Vercel: Add New, Project, import `spxrogers/beans`.
 - **Framework Preset:** Other.
 - **Build command and output directory:** leave the override toggles off.
   `vercel.json` already sets `node scripts/build.mjs` and the `public` output
-  folder. There is no install step and no `package.json`.
+  folder. `vercel.json` also sets an empty install command, so Vercel skips
+  `npm install`: the `package.json` only holds Playwright, for the e2e tests,
+  and nothing the site needs.
 - **Root directory:** the repo root.
 - **Production Branch:** `main` (Settings, Environments, Production, branch tracking).
 - **Node.js version:** nothing in the repo pins one. The scripts use only

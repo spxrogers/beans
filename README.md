@@ -46,7 +46,7 @@ If the check passes, GitHub merges the PR by itself. A PR that touches anything 
 
 ## Run it locally
 
-The site is built from the `data/` folder. There's no install step and no dependencies, just Node 20 or newer:
+The site is built from the `data/` folder. Building it needs no install and no dependencies, just Node 20 or newer:
 
 ```sh
 node scripts/build.mjs && python3 -m http.server -d public 8000   # → http://localhost:8000
@@ -58,10 +58,12 @@ That serves the read side (both views, the sheet, the leaderboard). Signing in a
 
 ```sh
 node --test              # unit tests: validator, scoring, sign-in, API, the validate check, the build
-node tests/e2e/run.mjs   # drives the page in headless Chromium at desktop and phone sizes
+npm ci                   # once: installs Playwright, the repo's only (dev) dependency
+npx playwright install chromium-headless-shell   # once per machine: the browser
+npm run test:e2e         # drives the page in headless Chromium at desktop and phone sizes
 ```
 
-On Node 22, run `node --test` with no directory argument. The page tests need [Playwright](https://playwright.dev) with Chromium installed; it isn't a dependency of the repo.
+On Node 22, run `node --test` with no directory argument. To use a Chrome that's already installed instead of Playwright's browser, set `CHROME_PATH` to its executable.
 
 ## Layout
 
@@ -73,7 +75,9 @@ On Node 22, run `node --test` with no directory argument. The page tests need [P
 | `scripts/build.mjs` | Validates `data/` and writes the deployable site into `public/` |
 | `data/` | The beans: `cans/<id>.json`, `ratings/<login>.jsonl`, `weights.json`, `blocked.json` |
 | `.github/workflows/validate.yml` | The `validate` check that gates every PR |
-| `vercel.json` | Build command, security headers, the `/api` rewrite |
+| `vercel.json` | Build command, no install step, security headers, the `/api` rewrite |
+| `package.json` | Dev dependency only: Playwright, for the e2e page tests |
+| `scripts/session-setup.sh` | Runs `npm ci` when a Claude Code session starts (hook in `.claude/settings.json`) |
 | `assets/bean-spinner.svg` | Standalone dancing-bean loader (CSS-animated SVG, about 3 KB) |
 | `docs/setup.md` | Owner's launch guide (GitHub App, Vercel, DNS, rollback) |
 | `docs/design/` | Screenshots of the chosen Fiesta design and the bean preview |

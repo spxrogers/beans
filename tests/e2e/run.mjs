@@ -865,7 +865,10 @@ try {
   }
   server = await startServer({ publicDir: outDir });
   base = server.url;
-  browser = await chromium.launch();
+  // CHROME_PATH points at a Chrome already on the machine (Claude Code cloud sessions set
+  // it to their preinstalled Chrome for Testing, and can't download Playwright's browser).
+  // Without it, Playwright uses its own Chromium: `npx playwright install chromium-headless-shell`.
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   for (const kind of Object.keys(VIEWPORTS)) {
     for (const [name, fn, kinds] of CHECKS) {
       if (kinds && !kinds.includes(kind)) continue;
