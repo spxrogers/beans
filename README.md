@@ -77,7 +77,6 @@ On Node 22, run `node --test` with no directory argument. To use a Chrome that's
 | `.github/workflows/validate.yml` | The `validate` check that gates every PR |
 | `vercel.json` | Build command, no install step, security headers, the `/api` rewrite |
 | `package.json` | Dev dependency only: Playwright, for the e2e page tests |
-| `scripts/session-setup.sh` | Runs `npm ci` when a Claude Code session starts (hook in `.claude/settings.json`) |
 | `assets/bean-spinner.svg` | Standalone dancing-bean loader (CSS-animated SVG, about 3 KB) |
 | `docs/setup.md` | Owner's launch guide (GitHub App, Vercel, DNS, rollback) |
 | `docs/design/` | Screenshots of the chosen Fiesta design and the bean preview |

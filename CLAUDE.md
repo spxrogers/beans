@@ -74,7 +74,7 @@ node scripts/build.mjs && python3 -m http.server -d public 8000   # preview the 
 
 On Node 22, use `node --test` with no directory argument; `node --test tests/` fails.
 
-Setup for the e2e tests: `npm ci` installs Playwright. A SessionStart hook (`.claude/settings.json` runs `scripts/session-setup.sh`) does this for every Claude Code session, local or cloud, whenever `node_modules` doesn't match the lockfile. Browser: on your own machine run `npx playwright install chromium-headless-shell` once. In a Claude Code cloud session, `CHROME_PATH` points at the preinstalled Chrome and the e2e runner uses it, because cloud sessions can't download Playwright's browser on the default network settings.
+Setup for the e2e tests: run `npm ci` first in each checkout (every worktree and cloud session starts without `node_modules`). Browser: on your own machine run `npx playwright install chromium-headless-shell` once. In a Claude Code cloud session, `CHROME_PATH` points at the preinstalled Chrome and the e2e runner uses it, because cloud sessions can't download Playwright's browser on the default network settings.
 
 ## Known issues and suggested next steps
 
