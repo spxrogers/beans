@@ -26,10 +26,16 @@ export function createFakeGitHub(seedFiles, {
   defaultBranch = "main",
   deleteBranchOnMerge = false, // like the repo setting "Automatically delete head branches"
   largePaths = [], // paths served the way GitHub serves files over 1 MB: encoding "none", empty content
+  // GitHub works out a PR's merge state in the background, so right after a push the
+  // auto-merge mutation can still judge the PR by its previous head (seen on the live
+  // repo: a green PR got one more commit and was still refused as "in clean status").
+  // This many enablePullRequestAutoMerge calls after a push see the previous head.
+  mergeStateLag = 0,
 } = {}) {
   const commits = new Map(); // sha -> { files: Map<path,text>, parent, message, path }
   const branches = new Map(); // name -> commit sha
   const prs = [];
+  const staleHead = new Map(); // PR number -> { sha: previous head, looks: calls left that still see it }
   const statuses = new Map(); // commit sha -> [{context, state, description}], newest last
   let seq = 0;
   let clock = Date.parse("2026-01-01T00:00:00Z");
@@ -113,7 +119,9 @@ export function createFakeGitHub(seedFiles, {
     const sha = addCommit(files, parent, message, path);
     branches.set(branch, sha);
     for (const pr of prs) {
-      if (pr.state === "open" && pr.head.ref === branch) Object.assign(pr, { head: { ...pr.head, sha }, updated_at: stamp() });
+      if (pr.state !== "open" || pr.head.ref !== branch) continue;
+      if (mergeStateLag) staleHead.set(pr.number, { sha: pr.head.sha, looks: mergeStateLag });
+      Object.assign(pr, { head: { ...pr.head, sha }, updated_at: stamp() });
     }
     return sha;
   }
@@ -292,7 +300,13 @@ export function createFakeGitHub(seedFiles, {
       if (!pr) return fail(`Could not resolve to a node with the global id of '${body.variables?.pullRequestId}'`);
       if (pr.state !== "open") return fail("Pull request is closed");
       if (!state.allowAutoMerge) return fail("Pull request Auto merge is not allowed for this repository");
-      if (isClean(pr)) return fail("Pull request Pull request is in clean status");
+      const stale = staleHead.get(pr.number);
+      let judged = pr;
+      if (stale?.looks > 0) {
+        stale.looks--;
+        judged = { ...pr, head: { ...pr.head, sha: stale.sha } };
+      }
+      if (isClean(judged)) return fail("Pull request Pull request is in clean status");
       pr.auto_merge = { merge_method: "squash", enabled_by: { login: botLogin } };
       return reply(200, { data: { enablePullRequestAutoMerge: { pullRequest: { number: pr.number } } } });
     }],

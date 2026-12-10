@@ -44,8 +44,10 @@ function setup(extraSeed = {}, opts = {}) {
   const tick = (seconds) => { t += seconds * 1000; };
   const fake = createFakeGitHub({ ...SEED, ...extraSeed }, { botLogin: BOT, repo: REPO, users: USERS, ...opts });
   const client = createGitHub({ appId: "1", privateKey: PEM, repo: REPO, fetch: fake.fetch, now });
+  const sleeps = []; // ms the code asked to wait; tests don't really wait
+  const sleep = async (ms) => { sleeps.push(ms); };
   const run = (login, change) =>
-    submit({ ...client, repo: REPO, base: "main", login, owner: "spxrogers", botLogin: BOT, now: now(), change });
+    submit({ ...client, repo: REPO, base: "main", login, owner: "spxrogers", botLogin: BOT, now: now(), change, sleep });
   const pending = (login) => pendingStatus({ gh: client.gh, repo: REPO, login, botLogin: BOT });
   const env = {
     GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: PEM, GITHUB_CLIENT_ID: "cid", GITHUB_CLIENT_SECRET: "csec",
@@ -60,7 +62,7 @@ function setup(extraSeed = {}, opts = {}) {
     if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
     return handler.fetch(new Request(SITE + urlPath, init));
   };
-  return { state: fake.state, fetch: fake.fetch, run, pending, call, tick, now };
+  return { state: fake.state, fetch: fake.fetch, run, pending, call, tick, now, sleeps };
 }
 
 // What the validate check (Task 6) decides, using its real runCheck: merge-base..head
@@ -317,6 +319,38 @@ test("when auto-merge can't be enabled the rating still saves: 201, autoMerge fa
   assert.equal(body2.autoMerge, undefined);
   assert.equal(state.prs.length, 1, "added to the same PR");
   assert.equal(pr.auto_merge?.merge_method, "squash", "the next submission turned auto-merge on");
+});
+
+test("resuming merging: a rating added to a green waiting PR turns auto-merge on even while GitHub still sees the old clean state", async () => {
+  const { state, run, sleeps } = setup({}, { mergeStateLag: 1 });
+  state.allowAutoMerge = false;
+  const first = await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  assert.equal(first.autoMerge, false);
+  const pr = state.prs[0];
+  state.setStatus(pr.head.sha, { context: "validate", state: "success" }); // green, waiting
+
+  state.allowAutoMerge = true;
+  const second = await run("beanfriend", { type: "rate", can: "amys-trad", s: { flavor: 2 } });
+  assert.equal(state.prs.length, 1, "added to the same PR");
+  assert.equal(second.autoMerge, undefined, "the write reports auto-merge as on");
+  assert.equal(pr.auto_merge?.merge_method, "squash");
+  assert.ok(sleeps.length >= 1 && sleeps.reduce((a, b) => a + b, 0) <= 5000, `waits briefly, got ${sleeps}`);
+
+  state.setStatus(pr.head.sha, { context: "validate", state: "success" });
+  assert.equal(pr.merged, true, "merges once validate passes on the new head");
+});
+
+test("auto-merge retries stop after a few tries and the write still saves with autoMerge false", async () => {
+  const { state, run, sleeps } = setup({}, { mergeStateLag: 99 });
+  state.allowAutoMerge = false;
+  await run("beanfriend", { type: "rate", can: "ortega", s: { flavor: 4 } });
+  const pr = state.prs[0];
+  state.setStatus(pr.head.sha, { context: "validate", state: "success" });
+  state.allowAutoMerge = true;
+  const r = await run("beanfriend", { type: "rate", can: "amys-trad", s: { flavor: 2 } });
+  assert.equal(r.autoMerge, false);
+  assert.equal(pr.state, "open");
+  assert.ok(sleeps.length >= 1 && sleeps.length <= 5, `bounded retries, got ${sleeps.length}`);
 });
 
 test("saving facts or weights that change nothing is a 400 unchanged, with no branch or PR", async () => {
