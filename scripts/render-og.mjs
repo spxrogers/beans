@@ -3,7 +3,8 @@
 //   assets/apple-touch-icon.png  180×180 home-screen and iMessage icon
 //   assets/favicon.svg           the bean, standing still
 // The bean is assets/bean-spinner.svg frozen in one pose, and the palette (colours, stripes,
-// display font) is the :root block of index.html, so neither is redrawn here. Dev only: needs `npm ci` (Playwright) and the
+// display font) is the :root block of index.html and the confetti shapes are the --c-* custom
+// properties on .podium there, so none of them is redrawn here. Dev only: needs `npm ci` (Playwright) and the
 // Google Fonts network. Usage: npm run og
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,6 +36,15 @@ const index = readFileSync(join(root, "index.html"), "utf8");
 const palette = /:root\{[\s\S]*?\n\}/.exec(index)?.[0];
 if (!palette || !palette.includes("--stripes")) throw new Error("could not find the :root palette with --stripes in index.html");
 
+const shapes = /\.podium\{((?:--c-[a-z0-9]+:url\("[^"]*"\);)+)/.exec(index)?.[1];
+if (!shapes) throw new Error("could not find the --c-* confetti shapes on .podium in index.html");
+// one whole shape per layer, scattered in the space round the copy and the card
+const CONFETTI = [
+  ["squig", 724, 62, 76], ["plus", 676, 250, 24], ["ring", 1134, 74, 26], ["tri", 1132, 214, 44],
+  ["dots", 734, 300, 30], ["bolt", 1140, 388, 40], ["zig", 690, 412, 72], ["dots2", 1128, 520, 28],
+  ["arc", 742, 548, 44], ["squig2", 404, 552, 64], ["sq", 1050, 566, 36], ["ring2", 600, 576, 24],
+].map(([k, x, y, w]) => `var(--c-${k}) ${x}px ${y}px/${w}px auto no-repeat`).join(",");
+
 const FONTS = "https://fonts.googleapis.com/css2?family=Lilita+One&family=Karla:ital,wght@0,400;0,700;1,400&display=block";
 const BASE = `${palette}
   *{box-sizing:border-box}
@@ -44,6 +54,7 @@ const tiles = (word) => `<div class="tiles">${[...word].map((c) => `<i>${c}</i>`
 const card = `<!doctype html><html><head><meta charset="utf-8"><link href="${FONTS}" rel="stylesheet"><style>${BASE}
   body{width:1200px;height:630px;overflow:hidden;position:relative}
   .trim{position:absolute;inset:0 0 auto;height:56px;background:var(--stripes);border-bottom:4px solid var(--ink)}
+  .confetti{position:absolute;inset:0;${shapes}background:${CONFETTI}}
   .booth{position:absolute;left:0;right:0;bottom:0;height:28px;border-top:4px solid var(--ink);background:linear-gradient(var(--violet) 0 25%,var(--coral) 25% 50%,var(--cherry) 50% 75%,var(--teal) 75%)}
   .copy{position:absolute;left:72px;top:104px;width:640px}
   h1{font-family:var(--display);font-weight:400;font-size:78px;line-height:1;margin:0;display:flex;flex-direction:column;gap:12px}
@@ -68,6 +79,7 @@ const card = `<!doctype html><html><head><meta charset="utf-8"><link href="${FON
   .loteria svg{position:absolute;left:25px;top:48px;width:280px;height:280px}
   .loteria .cap{position:absolute;left:0;right:0;bottom:0;height:84px;padding-top:10px;border-top:4px solid var(--ink);background:var(--grape) linear-gradient(var(--violet) 0 4px,var(--coral) 4px 8px,var(--cherry) 8px 12px,transparent 12px);color:var(--paper2);display:grid;place-items:center;font-family:var(--display);font-size:38px;letter-spacing:.05em}
 </style></head><body>
+  <div class="confetti"></div>
   <div class="trim"></div>
   <div class="copy">
     <h1>${tiles("REFRIED")}${tiles("INDEX")}</h1>
