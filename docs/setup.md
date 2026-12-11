@@ -208,7 +208,7 @@ Use the production URL Vercel shows, `https://<project>.vercel.app`.
    `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
 3. Open the page, open the browser console, reload. There must be no CSP
    errors. Google Fonts still loads.
-4. Open the page on your phone too, and look at the Fiesta header, the podium,
+4. Open the page on your phone too, and look at the striped header and tile title, the podium,
    and the dancing bean while it loads.
 
 ### Rate things for real
