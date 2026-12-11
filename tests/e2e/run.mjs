@@ -143,7 +143,7 @@ const CHECKS = [
     const ids = await cardIds(page);
     expect(ids.length === 5, `card list has ${ids.length} cans`);
     expect(norm(await cardScore(page, "ortega")).startsWith("2.80"), `Ortega card shows ${norm(await cardScore(page, "ortega"))}`);
-    expect(norm(await page.textContent(".modes .sw")) === "(x|o)", "switch text in spx mode");
+    expect(await page.getAttribute(".modes", "data-view") === "spx", "switch shows spx");
     expect(await page.getAttribute('.modes [data-mode="spx"]', "aria-checked") === "true", "spx radio not checked");
     expect(norm(await page.textContent("#saved")).startsWith("Data from "), "footer data date");
     if (kind === "desktop") {
@@ -164,7 +164,7 @@ const CHECKS = [
       expect(p[1].sc === "3.83 · 2 ratings", `${state}: H-E-B podium tile shows ${p[1].sc}`);
       expect(norm(await cardScore(pg, "heb-charro")) === "3.83 · 2 ratings", `${state}: card shows ${norm(await cardScore(pg, "heb-charro"))}`);
       if (kind === "desktop") expect(norm(await rowScore(pg, "heb-charro")) === "3.83 · 2 ratings", `${state}: table shows ${norm(await rowScore(pg, "heb-charro"))}`);
-      expect(norm(await pg.textContent(".modes .sw")) === "(o|x)", `${state}: switch text`);
+      expect(await pg.getAttribute(".modes", "data-view") === "community", `${state}: switch shows community`);
       expect(await pg.getAttribute('.modes [data-mode="community"]', "aria-checked") === "true", `${state}: community radio not checked`);
       await clean(pg, state);
     };
@@ -172,9 +172,13 @@ const CHECKS = [
     expect(new URL(page.url()).searchParams.get("view") === "community", "URL keeps ?view=community");
     await page.focus('.modes [data-mode="community"]');
     await page.keyboard.press("ArrowLeft");
-    expect(norm(await page.textContent(".modes .sw")) === "(x|o)", "ArrowLeft goes back to spx");
+    expect(await page.getAttribute(".modes", "data-view") === "spx", "ArrowLeft goes back to spx");
     expect(await page.evaluate(() => document.activeElement?.dataset.mode) === "spx", "focus follows the arrow key");
     expect((await podium(page))[0].sc === "4.67", "spx score after ArrowLeft");
+    await page.click(".modes .sw");
+    expect(await page.getAttribute(".modes", "data-view") === "community", "clicking the switch flips to community");
+    await page.click(".modes .sw");
+    expect(await page.getAttribute(".modes", "data-view") === "spx", "clicking the switch again flips back to spx");
     await clean(page, "arrow key back to spx");
 
     const direct = await openPage(browser, VIEWPORTS[kind], "/?view=community");

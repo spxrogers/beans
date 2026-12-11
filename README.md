@@ -1,12 +1,12 @@
 # beans
 
-**Refried Index**: a leaderboard for canned refried beans, ranked by a weighted 1–5 taste score. Fiesta theme, plus a dancing bean.
+**Refried Index**: a leaderboard for canned refried beans, ranked by a weighted 1–5 taste score. The *Nostalgia Wrap* theme (80s/90s taco-joint nostalgia), plus a dancing bean.
 
 **Live at https://beans.spxrogers.com** (once launched; see [docs/setup.md](docs/setup.md)).
 
 > **Yes, this is INTENTIONALLY OVERENGINEERED.** A GitHub App, signed sessions, a serverless API, a PR per rating, auto-merge gated by a CI check, a CSP hash baked in at build time, all to rank cans of refried beans. That's the point. It's built for the love of the bean and for the joke. Please don't open an issue suggesting a spreadsheet.
 
-![Desktop](docs/design/fiesta-desktop.png)
+![Desktop](docs/design/nostalgia-wrap-desktop.png)
 
 The page has two views of the same cans: **spx**, Steven's own scores (the default), and **community**, the average of everyone who has rated.
 
@@ -81,6 +81,6 @@ On Node 22, run `node --test` with no directory argument. To use a Chrome that's
 | `package.json` | Dev dependency only: Playwright, for the e2e page tests |
 | `assets/bean-spinner.svg` | Standalone dancing-bean loader (CSS-animated SVG, about 3 KB) |
 | `docs/setup.md` | Owner's launch guide (GitHub App, Vercel, DNS, rollback) |
-| `docs/design/` | Screenshots of the chosen Fiesta design and the bean preview |
-| `docs/design/variants/` | The five UX directions explored before picking Fiesta |
+| `docs/design/` | Screenshots of the current Nostalgia Wrap design (`nostalgia-wrap-*`), the retired Fiesta design (`fiesta-*`) and the bean preview |
+| `docs/design/variants/` | The five UX directions explored for the site's first (Fiesta) design |
 | `CLAUDE.md` | Context and open work for picking this up in Claude Code |
